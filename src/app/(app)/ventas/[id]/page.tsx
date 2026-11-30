@@ -39,7 +39,14 @@ export default function DetalleVenta() {
   type Renglon = { id: string; renglon: number; cantidad_entregada: number; cantidad_devuelta: number; factor: number; fCaja: number | null; fPieza: number | null };
   const [renglones, setRenglones] = useState<Renglon[]>([]);
   const [devolucion, setDevolucion] = useState<{ clave: string; cantidades: Record<string, string>; motivo: string; detalle: string; destino: "saldo_favor" | "dinero"; forma: string;
-    cliente: { id: string; nombre: string } | null } | null>(null);
+    cliente: { id: string; nombre: string } | null; almacen?: string } | null>(null);
+  const [bodegas, setBodegas] = useState<{ id: string; nombre: string; sucursales: { codigo: string } | null }[]>([]);   // para elegir a dónde regresa (0068)
+  const abiertaDevolucion = !!devolucion;
+  useEffect(() => {
+    if (!abiertaDevolucion || bodegas.length) return;
+    supabase().from("almacenes").select("id, nombre, sucursales(codigo)").eq("activo", true).order("nombre")
+      .then(({ data }: { data: unknown }) => setBodegas((data ?? []) as typeof bodegas));
+  }, [abiertaDevolucion, bodegas.length]);
   // Reglas de devolución (0051): permiso para devolver en efectivo lo pagado con tarjeta
   const [reglasDev, setReglasDev] = useState<{ activas: boolean; puedeEfectivo: boolean }>({ activas: false, puedeEfectivo: false });
   const [buscaCli, setBuscaCli] = useState<{ texto: string; lista: { id: string; nombre: string; telefono: string | null }[]; nuevo: { nombre: string; telefono: string } | null }>({ texto: "", lista: [], nuevo: null });
@@ -94,7 +101,8 @@ export default function DetalleVenta() {
       if (devolucion.destino === "saldo_favor" && v.cliente.es_publico_general && !devolucion.cliente) throw new Error("Elige o da de alta al cliente que recibe el saldo a favor.");
       const { data, error } = await supabase().rpc("devolver_productos", { p: { idempotency_key: devolucion.clave, venta_id: v.id, motivo,
         destino: devolucion.destino, forma: devolucion.destino === "dinero" ? devolucion.forma : null, partidas,
-        cliente_id: devolucion.destino === "saldo_favor" && v.cliente.es_publico_general ? devolucion.cliente?.id ?? null : null } });
+        cliente_id: devolucion.destino === "saldo_favor" && v.cliente.es_publico_general ? devolucion.cliente?.id ?? null : null,
+        ...(devolucion.almacen ? { almacen_id: devolucion.almacen } : {}) } });
       if (error) {
         if (/devolver_productos/.test(error.message)) throw new Error("Falta ejecutar la migración 20261118000038_cartera_devoluciones.sql en Supabase.");
         throw error;
@@ -568,6 +576,14 @@ export default function DetalleVenta() {
                 La nota todavía debe {mxn(debe)}: primero se descuentan <b>{mxn(desc)}</b> de ese saldo.
                 {total > debe ? <> Lo que sobra, <b>{mxn(total - debe)}</b>, se devuelve o queda a favor como elijas abajo.</> : " No se le devuelve dinero."}</div>}</div>;
           })()}
+          <label className="block mt-3">¿A qué bodega regresa el material?
+            <select className="campo" value={devolucion.almacen ?? ""}
+              onChange={(e) => setDevolucion({ ...devolucion, almacen: e.target.value })}>
+              <option value="">A la bodega de donde salió cada producto</option>
+              {bodegas.map((b) => <option key={b.id} value={b.id}>{b.sucursales?.codigo ? `${b.sucursales.codigo} · ` : ""}{b.nombre}</option>)}
+            </select>
+            {devolucion.almacen && <span className="text-xs text-amber-800">Todo lo devuelto entra a esta bodega, aunque haya salido de otra.</span>}
+          </label>
           <label className="block mt-3">Motivo
             <select className="campo" value={devolucion.motivo} onChange={(e) => setDevolucion({ ...devolucion, motivo: e.target.value })}>
               <option value="">— Elige —</option>

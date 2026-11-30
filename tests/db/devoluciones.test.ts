@@ -91,3 +91,18 @@ describe("nota que todavía debe (0056)", () => {
     expect(Number((await q(`select sum(importe) s from venta_devoluciones where venta_id = $1`, [v.venta_id]))[0].s)).toBe(140);
   });
 });
+
+
+describe("bodega de regreso (0068)", () => {
+  it("por omisión regresa a la bodega de donde salió; se puede elegir otra", async () => {
+    const v = await vender(s.cajeroA, cajas(3), [{ forma: "efectivo", importe: 1080 }]);
+    const pid = await partida(v.venta_id);
+    const a0 = await stock(s.piso.id, s.almA), b0 = await stock(s.piso.id, s.almA2);
+    await devolver(s.cajeroA, v.venta_id, pid, 1, { destino: "dinero", forma: "efectivo" });
+    expect(await stock(s.piso.id, s.almA)).toBeCloseTo(a0 + 1.44, 6);
+    await devolver(s.cajeroA, v.venta_id, pid, 1, { destino: "dinero", forma: "efectivo", almacen_id: s.almA2 });
+    expect(await stock(s.piso.id, s.almA2)).toBeCloseTo(b0 + 1.44, 6);
+    expect(await stock(s.piso.id, s.almA)).toBeCloseTo(a0 + 1.44, 6);
+    await expect(devolver(s.cajeroA, v.venta_id, pid, 1, { destino: "dinero", forma: "efectivo", almacen_id: s.almB })).rejects.toThrow(/No puedes regresar/);
+  });
+});
