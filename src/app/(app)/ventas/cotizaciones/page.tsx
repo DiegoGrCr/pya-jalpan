@@ -1,6 +1,6 @@
 "use client";
 /**
- * Ventas › Cotizaciones: lista con filtros (como en las notas): # · Fecha · Cliente · Sucursal · Vigencia · Total · Estatus · Comentarios,
+ * Ventas › Cotizaciones: lista con filtros: Folio · Fecha de emisión · Vigencia · Cliente · Sucursal · Monto · Estatus · Comentarios,
  * y acciones por renglón: ver, editar y generar venta. Cada usuario ve sus sucursales.
  */
 import { useCallback, useEffect, useState } from "react";
@@ -109,8 +109,8 @@ export default function Cotizaciones() {
         <table className="w-full text-sm min-w-[900px]">
           <thead style={{ color: "var(--acento)" }}>
             <tr className="text-left border-b border-[var(--borde)]">
-              <th className="p-2 font-normal">#</th><th className="pr-3 font-normal">Fecha</th><th className="pr-3 font-normal">Cliente</th>
-              <th className="pr-3 font-normal">Sucursal</th><th className="pr-3 font-normal">Vigencia</th><th className="pr-3 font-normal text-right">Total</th>
+              <th className="p-2 font-normal">Folio</th><th className="pr-3 font-normal">Fecha de emisión</th><th className="pr-3 font-normal">Vigencia</th>
+              <th className="pr-3 font-normal">Cliente</th><th className="pr-3 font-normal">Sucursal</th><th className="pr-3 font-normal text-right">Monto</th>
               <th className="pr-3 font-normal">Estatus</th><th className="pr-3 font-normal">Comentarios</th><th className="pr-2" />
             </tr>
           </thead>
@@ -123,9 +123,9 @@ export default function Cotizaciones() {
                 <tr key={f.id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "#f7f9fb", opacity: f.estado === "cancelada" ? 0.6 : 1 }}>
                   <td className="p-2 whitespace-nowrap"><Link className="underline" href={`/ventas/cotizaciones/${f.id}`}>{f.serie} {f.folio}</Link></td>
                   <td className="pr-3 py-2 whitespace-nowrap">{fechaCorta(f.fecha)}</td>
+                  <td className="pr-3 py-2 whitespace-nowrap">{fechaCorta(f.vigencia)}</td>
                   <td className="pr-3 py-2">{f.clientes && !f.prospecto ? (f.clientes.razon_social || f.clientes.nombre) : f.prospecto || f.clientes?.nombre || "—"}</td>
                   <td className="pr-3 py-2">{f.sucursales ? `${f.sucursales.codigo} - ${f.sucursales.nombre}` : ""}</td>
-                  <td className="pr-3 py-2 whitespace-nowrap">{fechaCorta(f.vigencia)}</td>
                   <td className="pr-3 py-2 text-right whitespace-nowrap">${fmtImporte(f.total)}</td>
                   <td className="pr-3 py-2"><span className={`inline-block px-1.5 rounded text-xs whitespace-nowrap ${e.cls}`} style={e.bg ? { background: e.bg } : undefined}>{e.txt}</span></td>
                   <td className="pr-3 py-2 max-w-[260px] text-xs">{f.comentarios}</td>
