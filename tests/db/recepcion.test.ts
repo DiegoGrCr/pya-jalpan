@@ -77,3 +77,24 @@ describe("documento del proveedor", () => {
     expect(Number(m.costo_unitario)).toBeCloseTo(90 / Number(f.factor), 4);
   });
 });
+
+describe("identificador del documento (0064)", () => {
+  it("código de marca, folio fiscal validado, y genérico asignado por el sistema", async () => {
+    const { rpc: llamar, q: consulta, key: clave } = await import("./setup");
+    const alm = (await consulta(`select id, sucursal_id from almacenes where nombre = 'Centro'`))[0];
+    const usr = (await consulta(`select user_id from perfiles where rol = 'almacenista'`))[0].user_id;
+    const prod = (await consulta(`select p.id, u.id unidad from productos p join unidades_venta u on u.producto_id = p.id and u.es_base where p.sku = 'PIS-001'`))[0];
+    const base = { almacen_id: alm.id, partidas: [{ producto_id: prod.id, unidad_venta_id: prod.unidad, cantidad: 1, costo_unitario: 100 }] };
+    const ref = async (id: string) => (await consulta(`select referencia_tipo, referencia from entradas where id = $1`, [id]))[0];
+    const a = await llamar(usr, "registrar_entrada", { ...base, idempotency_key: clave(), referencia_tipo: "codigo_marca", referencia: "dal-778" });
+    expect(await ref(a.entrada_id)).toEqual({ referencia_tipo: "codigo_marca", referencia: "DAL-778" });
+    await expect(llamar(usr, "registrar_entrada", { ...base, idempotency_key: clave(), referencia_tipo: "folio_fiscal", referencia: "123" })).rejects.toThrow(/36 caracteres/);
+    await expect(llamar(usr, "registrar_entrada", { ...base, idempotency_key: clave(), referencia_tipo: "codigo_marca" })).rejects.toThrow(/código de marca/);
+    const b = await llamar(usr, "registrar_entrada", { ...base, idempotency_key: clave(), referencia_tipo: "folio_fiscal", referencia: "1a2b3c4d-1234-5678-9abc-1234567890ab" });
+    expect((await ref(b.entrada_id)).referencia).toBe("1A2B3C4D-1234-5678-9ABC-1234567890AB");
+    const c = await llamar(usr, "registrar_entrada", { ...base, idempotency_key: clave(), referencia_tipo: "generico" });
+    const g = await ref(c.entrada_id);
+    expect(g.referencia_tipo).toBe("generico");
+    expect(g.referencia).toMatch(/^GEN-CEN-\d{6}-\d+$/);
+  });
+});

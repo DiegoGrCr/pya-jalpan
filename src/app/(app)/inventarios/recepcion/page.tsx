@@ -12,7 +12,7 @@ import { EsqueletoFilas } from "@/components/Esqueleto";
 import { BotonAccion } from "@/components/Iconos";
 
 interface Fila {
-  id: string; serie: string; folio: number; fecha: string; documento_proveedor: string | null; estado: "aplicada" | "cancelada";
+  id: string; serie: string; folio: number; fecha: string; documento_proveedor: string | null; estado: "aplicada" | "cancelada"; referencia?: string | null;
   total: string; subtotal: string; iva: string; tipo_documento: string | null; usuario_id: string | null; proveedores: { nombre: string } | null; almacenes: { nombre: string } | null;
   sucursales: { codigo: string } | null;
 }
@@ -43,8 +43,11 @@ export default function Recepcion() {
         throw error;
       }
       let f = (data ?? []) as unknown as Fila[];
+      // Identificador del documento (0064), si ya existe la columna
+      const rf = f.length ? await supabase().from("entradas").select("id, referencia").in("id", f.map((x) => x.id)) : { data: [], error: null };
+      if (!rf.error) { const m = new Map(((rf.data ?? []) as { id: string; referencia: string | null }[]).map((x) => [x.id, x.referencia])); f = f.map((x) => ({ ...x, referencia: m.get(x.id) ?? null })); }
       const t = texto.trim().toLowerCase();
-      if (t) f = f.filter((x) => `${x.serie} ${x.folio} ${x.serie}${x.folio} ${x.proveedores?.nombre ?? ""} ${x.documento_proveedor ?? ""}`.toLowerCase().includes(t));
+      if (t) f = f.filter((x) => `${x.serie} ${x.folio} ${x.serie}${x.folio} ${x.proveedores?.nombre ?? ""} ${x.documento_proveedor ?? ""} ${x.referencia ?? ""}`.toLowerCase().includes(t));
       setFilas(f);
       const ids = f.map((x) => x.usuario_id ?? "").filter(Boolean);
       if (ids.length) setNombres(await nombresUsuarios(ids));
@@ -62,7 +65,7 @@ export default function Recepcion() {
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-[2fr_1fr_1fr] items-end text-sm">
-        <label>Buscar<input className="campo" placeholder="Folio, proveedor o factura" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
+        <label>Buscar<input className="campo" placeholder="Folio, proveedor, factura o código" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
         <label>Desde<input type="date" className="campo" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
         <label>Hasta<input type="date" className="campo" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
       </section>
@@ -80,7 +83,8 @@ export default function Recepcion() {
                 <td className="p-2 whitespace-nowrap"><Link className="underline" href={`/inventarios/recepcion/${x.id}`}>{x.serie} {x.folio}</Link></td>
                 <td className="whitespace-nowrap pr-3">{fechaMx(x.fecha)}</td>
                 <td className="pr-3">{x.proveedores?.nombre ?? "—"}</td>
-                <td className="pr-3">{x.tipo_documento ? { factura: "Factura", remision: "Remisión", otro: "Otro" }[x.tipo_documento] ?? "" : ""} {x.documento_proveedor ?? ""}</td>
+                <td className="pr-3">{x.tipo_documento ? { factura: "Factura", remision: "Remisión", otro: "Otro" }[x.tipo_documento] ?? "" : ""} {x.documento_proveedor ?? ""}
+                  {x.referencia && <div className="text-xs text-[var(--tenue)] font-mono">{x.referencia}</div>}</td>
                 <td className="pr-3">{x.sucursales?.codigo ? `${x.sucursales.codigo} · ` : ""}{x.almacenes?.nombre}</td>
                 <td className="text-right pr-3 whitespace-nowrap">${fmtImporte(x.subtotal)}</td>
                 <td className="text-right pr-3 whitespace-nowrap">${fmtImporte(x.iva)}</td>

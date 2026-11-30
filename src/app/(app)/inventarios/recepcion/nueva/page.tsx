@@ -30,6 +30,9 @@ export default function NuevaRecepcion() {
   const [almacen, setAlmacen] = useState("");
   const [proveedor, setProveedor] = useState("");
   const [documento, setDocumento] = useState("");
+  // Identificador del documento (0064): código de marca, folio fiscal o código genérico (lo asigna el sistema)
+  const [refTipo, setRefTipo] = useState<"" | "codigo_marca" | "folio_fiscal" | "generico">("");
+  const [referencia, setReferencia] = useState("");
   const [comentarios, setComentarios] = useState("");
   const [renglones, setRenglones] = useState<Renglon[]>([]);
   const [texto, setTexto] = useState("");
@@ -91,6 +94,9 @@ export default function NuevaRecepcion() {
 
   const faltan = [
     !almacen && "Elige el almacén.",
+    !refTipo && "Elige el identificador del documento (código de marca, folio fiscal o código genérico).",
+    refTipo === "codigo_marca" && !referencia.trim() && "Escribe el código de marca del documento.",
+    refTipo === "folio_fiscal" && !/^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/.test(referencia.trim().toUpperCase()) && "El folio fiscal debe tener 36 caracteres: 8-4-4-4-12.",
     !renglones.length && "Agrega al menos un producto.",
     ...renglones.filter((r) => !(num(r.cantidad) > 0)).map((r) => `${r.producto.sku}: escribe la cantidad.`),
     ...renglones.filter((r) => r.costo === "" || num(r.costo) < 0).map((r) => `${r.producto.sku}: escribe el costo.`),
@@ -103,6 +109,7 @@ export default function NuevaRecepcion() {
       const { data, error } = await supabase().rpc("registrar_entrada", { p: {
         idempotency_key: clave, almacen_id: almacen, proveedor_id: proveedor || null, documento_proveedor: documento.trim() || null,
         comentarios: comentarios.trim() || null, tipo_documento: tipoDoc, fecha_documento: fechaDoc || null,
+        referencia_tipo: refTipo || null, referencia: refTipo === "generico" ? null : referencia.trim() || null,
         dias_credito: Number(diasCredito) || 0, descuento: t.d,
         partidas: renglones.map((r) => ({ producto_id: r.producto.id, unidad_venta_id: r.unidadId, cantidad: num(r.cantidad), costo_unitario: num(r.costo), iva_tasa: num(r.iva) })),
       } });
@@ -143,6 +150,20 @@ export default function NuevaRecepcion() {
           </select>
         </label>
         <label>No. de documento<input className="campo" value={documento} onChange={(e) => setDocumento(e.target.value)} placeholder="p. ej. A-1234" /></label>
+        <label>Identificador del documento
+          <select className={`campo ${!refTipo ? "campo-requerido" : ""}`} value={refTipo} onChange={(e) => { setRefTipo(e.target.value as typeof refTipo); setReferencia(""); }}>
+            <option value="">— Elige uno —</option>
+            <option value="codigo_marca">Código de marca</option><option value="folio_fiscal">Folio fiscal (UUID)</option>
+            <option value="generico">Código genérico (no trae ninguno)</option>
+          </select>
+        </label>
+        <label>{refTipo === "folio_fiscal" ? "Folio fiscal" : refTipo === "generico" ? "Código genérico" : "Código de marca"}
+          {refTipo === "generico"
+            ? <input className="campo bg-[var(--resalte)]" readOnly value="Se asigna al guardar: GEN-sucursal-fecha-folio" />
+            : <input className={`campo uppercase ${refTipo === "folio_fiscal" && referencia && !/^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/.test(referencia.trim().toUpperCase()) ? "campo-requerido" : ""}`}
+                disabled={!refTipo} value={referencia} onChange={(e) => setReferencia(e.target.value)}
+                placeholder={refTipo === "folio_fiscal" ? "1A2B3C4D-1234-5678-9ABC-1234567890AB" : refTipo ? "p. ej. DAL-778" : "Elige primero el identificador"} />}
+        </label>
         <label>Fecha del documento<input type="date" className="campo" value={fechaDoc} onChange={(e) => setFechaDoc(e.target.value)} /></label>
         <label>Días de crédito<input className="campo" inputMode="numeric" value={diasCredito} onChange={(e) => setDiasCredito(e.target.value)} /></label>
         <label className="sm:col-span-2">Comentarios<input className="campo" value={comentarios} onChange={(e) => setComentarios(e.target.value)} /></label>

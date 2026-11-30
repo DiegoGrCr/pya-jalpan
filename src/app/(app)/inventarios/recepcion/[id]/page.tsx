@@ -16,6 +16,7 @@ interface Entrada {
     unidades_venta: { nombre: string } | null; productos: { sku: string; nombre: string; unidad_base: string; m2_por_caja: string | null; formato: string | null } | null }[];
 }
 const TIPO: Record<string, string> = { factura: "Factura", remision: "Remisión", otro: "Documento" };
+const REF_TIPO: Record<string, string> = { codigo_marca: "Código de marca", folio_fiscal: "Folio fiscal", generico: "Código genérico" };
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 
 export default function DetalleRecepcion({ params }: { params: Promise<{ id: string }> }) {
@@ -24,6 +25,7 @@ export default function DetalleRecepcion({ params }: { params: Promise<{ id: str
   const [nombres, setNombres] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [cancelar, setCancelar] = useState<string | null>(null);
+  const [refDoc, setRefDoc] = useState<{ referencia_tipo: string | null; referencia: string | null } | null>(null);   // 0064
   const [trabajando, setTrabajando] = useState(false);
 
   const cargar = useCallback(async () => {
@@ -35,6 +37,8 @@ export default function DetalleRecepcion({ params }: { params: Promise<{ id: str
     if (!data) { setMsg({ tipo: "error", texto: "No se encontró la recepción o no tienes acceso a su sucursal." }); return; }
     const x = data as unknown as Entrada;
     setE(x);
+    supabase().from("entradas").select("referencia_tipo, referencia").eq("id", id).maybeSingle()
+      .then(({ data: r, error: er }: { data: unknown; error: unknown }) => { if (!er) setRefDoc(r as typeof refDoc); });
     const ids = [x.usuario_id, x.cancelada_por].filter((v): v is string => !!v);
     if (ids.length) setNombres(await nombresUsuarios(ids));
   }, [id]);
@@ -67,6 +71,7 @@ export default function DetalleRecepcion({ params }: { params: Promise<{ id: str
       <h1>Recepción de mercancía ${esc(e.serie)} ${e.folio}${e.estado === "cancelada" ? " (CANCELADA)" : ""}</h1>
       <div>${esc(e.sucursales?.codigo)} - ${esc(e.sucursales?.nombre)} · Almacén: ${esc(e.almacenes?.nombre)} · ${fechaMx(e.fecha)}</div>
       <div>Proveedor: ${esc(e.proveedores?.nombre ?? "—")} · ${esc(TIPO[e.tipo_documento ?? ""] ?? "Documento")}: ${esc(e.documento_proveedor ?? "—")}${e.fecha_documento ? ` del ${esc(e.fecha_documento.split("-").reverse().join("/"))}` : ""}${e.dias_credito ? ` · Crédito: ${e.dias_credito} días` : ""}</div>
+      ${refDoc?.referencia ? `<div>${esc(REF_TIPO[refDoc.referencia_tipo ?? ""] ?? "Identificador")}: <b>${esc(refDoc.referencia)}</b></div>` : ""}
       <table><thead><tr><th>SKU</th><th>Producto</th><th class="r">Cantidad</th><th class="r">Costo unit.</th><th class="r">Importe</th></tr></thead>
       <tbody>${filas}</tbody><tfoot>
         <tr><td colspan="4" class="r">Subtotal</td><td class="r">$${fmtImporte(e.subtotal)}</td></tr>
@@ -101,6 +106,7 @@ export default function DetalleRecepcion({ params }: { params: Promise<{ id: str
         <div><span className="text-[var(--tenue)]">Proveedor:</span> {e.proveedores?.nombre ?? "—"}</div>
         <div><span className="text-[var(--tenue)]">{TIPO[e.tipo_documento ?? ""] ?? "Documento"}:</span> {e.documento_proveedor ?? "—"}
           {e.fecha_documento && <> del {e.fecha_documento.split("-").reverse().join("/")}</>}</div>
+        {refDoc?.referencia && <div><span className="text-[var(--tenue)]">{REF_TIPO[refDoc.referencia_tipo ?? ""] ?? "Identificador"}:</span> <span className="font-mono">{refDoc.referencia}</span></div>}
         {e.dias_credito > 0 && <div><span className="text-[var(--tenue)]">Días de crédito:</span> {e.dias_credito}</div>}
         {e.comentarios && <div><span className="text-[var(--tenue)]">Comentarios:</span> {e.comentarios}</div>}
         {e.estado === "cancelada" && (
