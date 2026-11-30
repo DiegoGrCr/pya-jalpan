@@ -39,7 +39,7 @@ export default function Existencias() {
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
   const [marcas, setMarcas] = useState<Opcion[]>([]);
   const [categorias, setCategorias] = useState<Opcion[]>([]);
-  const [f, setF] = useState({ texto: "", marca_id: "", categoria_id: "", almacen_id: "", filtro: "con" });
+  const [f, setF] = useState({ texto: "", marca_id: "", categoria_id: "", almacen_id: "", filtro: "con", orden: "" });
   const [pagina, setPagina] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
@@ -141,7 +141,7 @@ export default function Existencias() {
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
 
-      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr] items-end text-sm">
+      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] items-end text-sm">
         <label>Buscar<input className="campo" placeholder="SKU, nombre, formato o código de barras" value={f.texto} onChange={(e) => set("texto", e.target.value)} /></label>
         <label>Almacén
           <select className="campo" value={f.almacen_id} onChange={(e) => set("almacen_id", e.target.value)}>
@@ -163,6 +163,13 @@ export default function Existencias() {
           <select className="campo" value={f.filtro} onChange={(e) => set("filtro", e.target.value)}>
             <option value="con">Con existencia</option><option value="">Todos los productos</option>
             <option value="sin">Sin existencia</option><option value="negativa">Existencia negativa</option>
+          </select>
+        </label>
+        <label>Ordenar por
+          <select className="campo" value={f.orden} onChange={(e) => set("orden", e.target.value)}>
+            <option value="">Marca y nombre</option>
+            <option value="reciente">Registro: más recientes primero</option><option value="antiguo">Registro: más antiguos primero</option>
+            <option value="mayor">Cantidad: mayor a menor</option><option value="menor">Cantidad: menor a mayor</option>
           </select>
         </label>
       </section>

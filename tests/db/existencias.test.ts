@@ -18,3 +18,15 @@ describe("existencias_consulta", () => {
     expect(Number(todas[0].total_filas)).toBe(todas.length);
   });
 });
+
+describe("existencias_consulta: orden (0063)", () => {
+  it("por cantidad (mayor y menor) y por registro (más reciente primero)", async () => {
+    const { q: consulta } = await import("./setup");
+    const llamar = (p: object) => consulta(`select sku, total::float8 total from existencias_consulta($1::jsonb)`, [JSON.stringify({ limite: 50, ...p })]);
+    const tot = (await llamar({ orden: "mayor" })).map((x) => Number(x.total));
+    expect([...tot].sort((a, b) => b - a)).toEqual(tot);
+    expect((await llamar({ orden: "menor" })).map((x) => Number(x.total))).toEqual([...tot].sort((a, b) => a - b));
+    await consulta(`update productos set creado_en = now() + interval '1 day' where sku = 'PIS-002'`);
+    expect((await llamar({ orden: "reciente" }))[0].sku).toBe("PIS-002");
+  });
+});

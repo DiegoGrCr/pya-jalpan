@@ -20,4 +20,12 @@ describe("catalogos", () => {
     expect(ruta).toBe(`${m}/cat.pdf`);
     expect((await q(`select count(*)::int n from catalogos`))[0].n).toBe(0);
   });
+
+  it("también se guarda solo con un enlace (sin archivo)", async () => {
+    const m = (await q(`insert into marcas (nombre) values ('Marca Enlace Ficticia') returning id`))[0].id;
+    await expect(rpc(s.admin, "guardar_catalogo", { marca_id: m, titulo: "Sin nada" })).rejects.toThrow(/PDF o pega el enlace/);
+    await expect(rpc(s.admin, "guardar_catalogo", { marca_id: m, titulo: "Mal", url: "ftp://x" })).rejects.toThrow(/https/);
+    const r = await rpc(s.admin, "guardar_catalogo", { marca_id: m, titulo: "Catálogo en línea", url: "https://ejemplo.test/catalogo.pdf" });
+    expect((await q(`select ruta, url from catalogos where id = $1`, [r.catalogo_id]))[0]).toEqual({ ruta: null, url: "https://ejemplo.test/catalogo.pdf" });
+  });
 });
