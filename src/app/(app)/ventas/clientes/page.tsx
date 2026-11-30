@@ -1,9 +1,13 @@
 "use client";
-/** Ventas › Clientes: lista con lo que deben (ventas con saldo) y su saldo a favor; alta de cliente. */
-import { useCallback, useEffect, useState } from "react";
+/**
+ * Ventas › Clientes: nombre, contacto, saldo por cobrar, monto de la última compra, remisiones con deuda (enlaces),
+ * total abonado e historial de abonos por remisión (se despliega). Alta de cliente.
+ */
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { fmtImporte } from "@/lib/unidades";
+import { FORMAS_PAGO, fechaMx } from "@/lib/documentoVenta";
 import { EsqueletoFilas } from "@/components/Esqueleto";
 import { BotonAccion } from "@/components/Iconos";
 
@@ -11,7 +15,12 @@ interface Fila {
   id: string; nombre: string; razon_social: string | null; rfc: string | null; telefono: string | null; correo_facturas: string | null;
   saldo_a_favor: string; por_cobrar: string; ventas_con_saldo: number; ultima_compra: string | null; total_filas: number;
 }
+interface Remision { id: string; serie: string; folio: number; fecha: string; total: number; pagado: number; saldo: number; vencimiento: string | null;
+  abonos: { fecha: string; forma: string; importe: number; referencia: string | null }[] }
+interface Detalle { ultima_total: number | null; ultima_fecha: string | null; abonado: number; remisiones: Remision[] }
 const POR_PAGINA = 50;
+const $ = (n: number | string) => `$${fmtImporte(Number(n))}`;
+const corta = (iso: string) => new Date(iso).toLocaleDateString("es-MX", { timeZone: "America/Mexico_City" });
 const RFC_VALIDO = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/;
 
 export default function Clientes() {
@@ -23,6 +32,8 @@ export default function Clientes() {
   const [cargando, setCargando] = useState(true);
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [nuevo, setNuevo] = useState<{ nombre: string; rfc: string; telefono: string; correo: string } | null>(null);
+  const [detalle, setDetalle] = useState<Record<string, Detalle>>({});   // 0066; vacío si falta la migración
+  const [abierto, setAbierto] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -34,6 +45,10 @@ export default function Clientes() {
       }
       const d = (data ?? []) as Fila[];
       setFilas(d); setTotal(d[0]?.total_filas ?? 0);
+      if (d.length) {
+        const det = await supabase().rpc("clientes_detalle_cartera", { p_ids: d.map((x) => x.id) });
+        setDetalle(det.error ? {} : Object.fromEntries(((det.data ?? []) as (Detalle & { cliente_id: string })[]).map((x) => [x.cliente_id, x])));
+      }
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setCargando(false); }
   }, [texto, filtro, pagina]);
   useEffect(() => { const h = setTimeout(cargar, 250); return () => clearTimeout(h); }, [cargar]);
@@ -81,32 +96,77 @@ export default function Clientes() {
       </section>
 
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] overflow-x-auto">
-        <table className="w-full text-sm min-w-[760px]">
+        <table className="w-full text-sm min-w-[980px]">
           <thead style={{ color: "var(--acento)" }}>
             <tr className="text-left border-b border-[var(--borde)]">
-              <th className="p-2 font-normal">Cliente</th><th className="pr-3 font-normal">RFC</th><th className="pr-3 font-normal">Teléfono</th>
-              <th className="pr-3 font-normal text-right">Por cobrar</th><th className="pr-3 font-normal text-right">Saldo a favor</th><th className="pr-2 font-normal">Última compra</th><th className="pr-2 font-normal text-right">Acciones</th>
+              <th className="p-2 font-normal">Nombre</th><th className="pr-3 font-normal">Contacto</th>
+              <th className="pr-3 font-normal text-right">Por cobrar</th><th className="pr-3 font-normal text-right">Última compra</th>
+              <th className="pr-3 font-normal">Remisiones con deuda</th><th className="pr-3 font-normal text-right">Total abonado</th>
+              <th className="pr-2 font-normal text-right">Acciones</th>
             </tr>
           </thead>
           <tbody>
             {cargando && !filas.length && <EsqueletoFilas columnas={7} />}
-            {filas.map((f, i) => (
-              <tr key={f.id} className="border-b border-[var(--borde)]" style={{ background: i % 2 ? undefined : "#f7f9fb" }}>
-                <td className="p-2"><Link className="underline" href={`/ventas/clientes/${f.id}`}>{f.razon_social || f.nombre}</Link>
-                  {f.razon_social && f.razon_social !== f.nombre && <div className="text-xs text-[var(--tenue)]">{f.nombre}</div>}</td>
-                <td className="pr-3">{f.rfc ?? ""}</td><td className="pr-3">{f.telefono ?? ""}</td>
-                <td className={`pr-3 text-right ${Number(f.por_cobrar) > 0 ? "text-amber-700 font-semibold" : "text-[var(--tenue)]"}`}>
-                  {Number(f.por_cobrar) > 0 ? <>${fmtImporte(f.por_cobrar)}<div className="text-xs font-normal">{f.ventas_con_saldo} venta{f.ventas_con_saldo === 1 ? "" : "s"}</div></> : "—"}</td>
-                <td className={`pr-3 text-right ${Number(f.saldo_a_favor) > 0 ? "text-emerald-700 font-semibold" : "text-[var(--tenue)]"}`}>{Number(f.saldo_a_favor) > 0 ? `$${fmtImporte(f.saldo_a_favor)}` : "—"}</td>
-                <td className="pr-2">{f.ultima_compra ? new Date(f.ultima_compra).toLocaleDateString("es-MX", { timeZone: "America/Mexico_City" }) : "—"}</td>
-                <td className="pr-2 py-1 text-right whitespace-nowrap">
-                  <span className="inline-flex gap-1">
-                    <BotonAccion tipo="editar" titulo={`Editar ${f.razon_social || f.nombre}`} href={`/ventas/clientes/${f.id}?editar=1`} />
-                    <BotonAccion tipo="abrir" titulo={`Ver ficha de ${f.razon_social || f.nombre}`} href={`/ventas/clientes/${f.id}`} />
-                  </span>
-                </td>
-              </tr>
-            ))}
+            {filas.map((f, i) => {
+              const d = detalle[f.id];
+              const conDeuda = (d?.remisiones ?? []).filter((x) => Number(x.saldo) > 0);
+              const conAbonos = (d?.remisiones ?? []).filter((x) => x.abonos.length > 0);
+              return (
+                <Fragment key={f.id}>
+                  <tr className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "#f7f9fb" }}>
+                    <td className="p-2"><Link className="underline" href={`/ventas/clientes/${f.id}`}>{f.razon_social || f.nombre}</Link>
+                      {f.razon_social && f.razon_social !== f.nombre && <div className="text-xs text-[var(--tenue)]">{f.nombre}</div>}
+                      {Number(f.saldo_a_favor) > 0 && <div className="text-xs text-emerald-700">A favor {$(f.saldo_a_favor)}</div>}</td>
+                    <td className="pr-3 py-2">{f.telefono ? <a className="underline" href={`tel:${f.telefono}`}>{f.telefono}</a> : <span className="text-[var(--tenue)]">—</span>}
+                      {f.correo_facturas && <div className="text-xs text-[var(--tenue)]">{f.correo_facturas}</div>}</td>
+                    <td className={`pr-3 py-2 text-right ${Number(f.por_cobrar) > 0 ? "text-amber-700 font-semibold" : "text-[var(--tenue)]"}`}>
+                      {Number(f.por_cobrar) > 0 ? $(f.por_cobrar) : "—"}</td>
+                    <td className="pr-3 py-2 text-right">{d?.ultima_total != null ? <>{$(d.ultima_total)}<div className="text-xs text-[var(--tenue)]">{d.ultima_fecha ? corta(d.ultima_fecha) : ""}</div></>
+                      : f.ultima_compra ? <span className="text-xs">{corta(f.ultima_compra)}</span> : <span className="text-[var(--tenue)]">—</span>}</td>
+                    <td className="pr-3 py-2">{conDeuda.length ? (
+                      <span className="flex flex-wrap gap-1">{conDeuda.map((x) => (
+                        <Link key={x.id} href={`/ventas/${x.id}`} title={`Debe ${$(x.saldo)} de ${$(x.total)}`}
+                          className="px-1.5 rounded border border-amber-300 bg-amber-50 text-amber-900 text-xs hover:underline whitespace-nowrap">{x.serie} {x.folio} · {$(x.saldo)}</Link>
+                      ))}</span>
+                    ) : Number(f.por_cobrar) > 0 ? <span className="text-xs">{f.ventas_con_saldo} remisión(es)</span> : <span className="text-[var(--tenue)]">—</span>}</td>
+                    <td className="pr-3 py-2 text-right">{d ? (Number(d.abonado) > 0
+                      ? <button className="text-right" aria-expanded={abierto === f.id} onClick={() => setAbierto(abierto === f.id ? null : f.id)}>
+                          <span className="font-semibold">{$(d.abonado)}</span>
+                          <span className="block text-xs text-[var(--acento)] underline">historial {abierto === f.id ? "▲" : "▼"}</span></button>
+                      : <span className="text-[var(--tenue)]">—</span>) : <span className="text-[var(--tenue)]">—</span>}</td>
+                    <td className="pr-2 py-1 text-right whitespace-nowrap">
+                      <span className="inline-flex gap-1">
+                        <BotonAccion tipo="editar" titulo={`Editar ${f.razon_social || f.nombre}`} href={`/ventas/clientes/${f.id}?editar=1`} />
+                        <BotonAccion tipo="abrir" titulo={`Ver ficha de ${f.razon_social || f.nombre}`} href={`/ventas/clientes/${f.id}`} />
+                      </span>
+                    </td>
+                  </tr>
+                  {abierto === f.id && (
+                    <tr className="border-b border-[var(--borde)] bg-[var(--resalte)]/40">
+                      <td colSpan={7} className="px-6 py-3">
+                        <div className="font-medium mb-2">Historial de abonos por remisión</div>
+                        <div className="grid gap-3 md:grid-cols-2">
+                          {conAbonos.map((x) => (
+                            <div key={x.id} className="rounded border border-[var(--borde)] bg-[var(--panel)] p-2 text-xs">
+                              <div className="flex justify-between gap-2 mb-1">
+                                <Link className="underline font-semibold text-sm" href={`/ventas/${x.id}`}>{x.serie} {x.folio}</Link>
+                                <span>Total {$(x.total)} · {Number(x.saldo) > 0 ? <b className="text-amber-700">debe {$(x.saldo)}</b> : <b className="text-emerald-700">pagada</b>}</span>
+                              </div>
+                              {x.abonos.map((a, k) => (
+                                <div key={k} className="flex justify-between gap-2 py-0.5 border-t border-[var(--borde)]">
+                                  <span>{fechaMx(a.fecha)} · {FORMAS_PAGO[a.forma] ?? a.forma}{a.referencia ? ` · ${a.referencia}` : ""}</span>
+                                  <span className="text-emerald-700">{$(a.importe)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
             {!cargando && filas.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-[var(--tenue)]">No hay clientes con esos filtros.</td></tr>}
           </tbody>
         </table>
