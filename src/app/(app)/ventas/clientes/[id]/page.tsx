@@ -30,7 +30,14 @@ export default function FichaCliente() {
   const [datos, setDatos] = useState<Cliente | null>(null);
   const [movs, setMovs] = useState<Mov[] | null>(null);
   const [ventas, setVentas] = useState<Venta[]>([]);
-  const [pestana, setPestana] = useState<"cartera" | "ventas" | "credito" | "datos">("cartera");
+  const [pestana, setPestana] = useState<"cartera" | "ventas" | "abonos" | "credito" | "datos">("cartera");
+  // Última compra, total abonado e historial de abonos por remisión (0066)
+  const [det, setDet] = useState<{ ultima_total: number | null; ultima_fecha: string | null; abonado: number;
+    remisiones: { id: string; serie: string; folio: number; total: number; saldo: number; abonos: { fecha: string; forma: string; importe: number; referencia: string | null }[] }[] } | null>(null);
+  useEffect(() => {
+    supabase().rpc("clientes_detalle_cartera", { p_ids: [id] })
+      .then(({ data, error }: { data: unknown; error: unknown }) => { if (!error) setDet(((data ?? []) as NonNullable<typeof det>[])[0] ?? null); });
+  }, [id]);
   const [credito, setCredito] = useState<{ limite: string; dias: string; bloqueado: boolean } | null>(null);
   const [puedeCredito, setPuedeCredito] = useState(false);
   // Desde la lista con "Editar": abrir directo en Datos
@@ -123,7 +130,16 @@ export default function FichaCliente() {
         ? <div role="status" className="fixed bottom-4 right-4 z-50 rounded-md px-4 py-2 text-sm shadow-lg bg-emerald-600 text-white">✓ {msg.texto}</div>
         : <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg.texto}</div>)}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-xl font-semibold">{c.razon_social || c.nombre}</h1>
+        <div>
+          <h1 className="text-xl font-semibold">{c.razon_social || c.nombre}</h1>
+          <div className="text-sm text-[var(--tenue)] flex flex-wrap gap-x-4">
+            {c.razon_social && c.razon_social !== c.nombre && <span>{c.nombre}</span>}
+            {c.rfc && <span>RFC {c.rfc}</span>}
+            {c.telefono && <a className="underline" href={`tel:${c.telefono}`}>{c.telefono}</a>}
+            {c.correo_facturas && <span>{c.correo_facturas}</span>}
+            {c.direccion && <span>{c.direccion}</span>}
+          </div>
+        </div>
         <div className="flex gap-3 items-center text-sm">
           {!c.es_publico_general && pestana !== "datos" && (
             <button onClick={() => setPestana("datos")} className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-[var(--acento)] text-[var(--acento)] hover:bg-[var(--resalte)]">
@@ -135,7 +151,7 @@ export default function FichaCliente() {
         </div>
       </div>
 
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 text-sm">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5 text-sm">
         <div className="rounded-md border border-[var(--borde)] bg-[var(--panel)] p-3"><div className="text-[var(--tenue)]">Saldo a favor</div>
           <div className="text-2xl font-semibold text-emerald-700">{$(c.saldo_a_favor ?? 0)}</div></div>
         <div className="rounded-md border border-[var(--borde)] bg-[var(--panel)] p-3"><div className="text-[var(--tenue)]">Por cobrar</div>
@@ -150,14 +166,20 @@ export default function FichaCliente() {
                 <div className="text-xs text-[var(--tenue)]">de {$(limite)} · {c.dias_credito} día{c.dias_credito === 1 ? "" : "s"}</div></>
             : <div className="text-lg text-[var(--tenue)]">Sin crédito</div>}
         </button>
-        <div className="rounded-md border border-[var(--borde)] bg-[var(--panel)] p-3"><div className="text-[var(--tenue)]">Teléfono</div><div className="text-lg">{c.telefono ?? "—"}</div></div>
+        <div className="rounded-md border border-[var(--borde)] bg-[var(--panel)] p-3"><div className="text-[var(--tenue)]">Última compra</div>
+          {det?.ultima_total != null ? <><div className="text-2xl font-semibold">{$(det.ultima_total)}</div>
+            <div className="text-xs text-[var(--tenue)]">{det.ultima_fecha ? fechaMx(det.ultima_fecha) : ""}</div></> : <div className="text-lg text-[var(--tenue)]">—</div>}</div>
+        <button className="text-left rounded-md border border-[var(--borde)] bg-[var(--panel)] p-3 hover:border-[var(--acento)]" onClick={() => setPestana("abonos")}>
+          <div className="text-[var(--tenue)]">Total abonado</div>
+          <div className="text-2xl font-semibold">{$(det?.abonado ?? 0)}</div>
+          <div className="text-xs text-[var(--acento)] underline">ver historial</div></button>
       </div>
 
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] text-sm">
         <div className="flex gap-1 border-b border-[var(--borde)] px-4 pt-2">
-          {(["cartera", "ventas", "credito", "datos"] as const).map((t) => (
+          {(["cartera", "ventas", "abonos", "credito", "datos"] as const).map((t) => (
             <button key={t} onClick={() => setPestana(t)} className={`px-3 py-1.5 rounded-t border border-b-0 ${pestana === t ? "border-[var(--borde)] font-semibold" : "border-transparent text-[var(--acento)]"}`}>
-              {t === "cartera" ? "Saldo a favor" : t === "ventas" ? "Ventas" : t === "credito" ? "Crédito" : "Datos"}
+              {t === "cartera" ? "Saldo a favor" : t === "ventas" ? "Ventas" : t === "abonos" ? "Abonos" : t === "credito" ? "Crédito" : "Datos"}
             </button>
           ))}
         </div>
@@ -189,6 +211,29 @@ export default function FichaCliente() {
               </>}
             </>
           )}
+          {pestana === "abonos" && (
+            det === null ? <p className="text-[var(--tenue)]">Para ver el historial de abonos falta ejecutar la migración 20261130000066_clientes_detalle_cartera.sql en Supabase.</p>
+            : !det.remisiones.some((x) => x.abonos.length) ? <p className="text-[var(--tenue)]">Este cliente no ha hecho abonos (pagos registrados después de la venta).</p> : (
+            <div className="flex flex-col gap-3">
+              <p className="text-[var(--tenue)]">Total abonado: <b className="text-[var(--texto)]">{$(det.abonado)}</b>. Abonos = pagos registrados después de la venta, por remisión.</p>
+              <div className="grid gap-3 md:grid-cols-2">
+                {det.remisiones.filter((x) => x.abonos.length).map((x) => (
+                  <div key={x.id} className="rounded border border-[var(--borde)] p-3">
+                    <div className="flex justify-between gap-2 mb-1">
+                      <Link className="underline font-semibold" href={`/ventas/${x.id}`}>{x.serie} {x.folio}</Link>
+                      <span className="text-xs">Total {$(x.total)} · {Number(x.saldo) > 0 ? <b className="text-amber-700">debe {$(x.saldo)}</b> : <b className="text-emerald-700">pagada</b>}</span>
+                    </div>
+                    {x.abonos.map((a, k) => (
+                      <div key={k} className="flex justify-between gap-2 py-1 border-t border-[var(--borde)] text-xs">
+                        <span>{fechaMx(a.fecha)} · {FORMAS_PAGO[a.forma] ?? a.forma}{a.referencia ? ` · ${a.referencia}` : ""}</span>
+                        <span className="text-emerald-700">{$(a.importe)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
           {pestana === "ventas" && (
             <table className="w-full">
               <thead style={{ color: "var(--acento)" }}><tr className="text-left border-b border-[var(--borde)]">
