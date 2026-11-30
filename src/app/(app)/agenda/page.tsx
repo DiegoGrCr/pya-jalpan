@@ -14,9 +14,9 @@ import { useSoloConsulta } from "@/lib/rol";
 import { IconoEditar } from "@/components/Iconos";
 
 type Prioridad = "baja" | "normal" | "alta" | "urgente";
-type Estado = "programado" | "en_ruta" | "entregado" | "cancelado";
+type Estado = "por_programar" | "programado" | "en_ruta" | "entregado" | "cancelado";
 interface Envio {
-  id: string; numero: number; sucursal_id: string | null; cliente_id: string | null; fecha: string; hora: string | null; destino: string; direccion: string | null;
+  id: string; numero: number; sucursal_id: string | null; cliente_id: string | null; fecha: string | null; hora: string | null; destino: string; direccion: string | null;
   contacto: string | null; telefono: string | null; prioridad: Prioridad; estado: Estado; chofer: string | null; vehiculo: string | null; contenido: string | null;
   notas: string | null; creado_por: string | null; creado_en: string; actualizado_por: string | null; actualizado_en: string | null; entregado_en: string | null;
   recibio: string | null; motivo_cancelacion: string | null;
@@ -32,6 +32,7 @@ const PRIORIDAD: Record<Prioridad, { t: string; barra: string; chip: string }> =
   normal: { t: "Normal", barra: "#0f766e", chip: "bg-emerald-50 text-emerald-900" }, baja: { t: "Baja", barra: "#94a3b8", chip: "bg-slate-100 text-slate-700" },
 };
 const ESTADO: Record<Estado, { t: string; cls: string }> = {
+  por_programar: { t: "Por programar", cls: "bg-violet-100 text-violet-900" },
   programado: { t: "Programado", cls: "bg-sky-100 text-sky-900" }, en_ruta: { t: "En ruta", cls: "bg-amber-100 text-amber-900" },
   entregado: { t: "Entregado", cls: "bg-emerald-100 text-emerald-900" }, cancelado: { t: "Cancelado", cls: "bg-gray-200 text-gray-700" },
 };
@@ -65,6 +66,7 @@ export default function Agenda() {
   const [historial, setHistorial] = useState<{ fecha: string; accion: string; usuario: string; detalle: Record<string, unknown> }[] | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const [busca, setBusca] = useState<{ texto: string; lista: NotaElegida[] }>({ texto: "", lista: [] });
+  const [porProgramar, setPorProgramar] = useState<Envio[]>([]);
   const [masDatos, setMasDatos] = useState(false);   // el desplegable de datos opcionales
 
   const rango = vista === "semana" ? { d: lunes, h: masDias(lunes, 6) } : { d: desde, h: hasta };
@@ -103,8 +105,15 @@ export default function Agenda() {
         if (/envios/.test(error.message)) throw new Error("Falta ejecutar la migración 20261123000059_agenda_envios.sql en Supabase.");
         throw error;
       }
-      const es = (data ?? []) as unknown as Envio[];
-      setEnvios(es);
+      let es = (data ?? []) as unknown as Envio[];
+      // Pendientes de programar (0067): de ventas con material para entregar después, sin día todavía
+      let pq = sb.from("envios").select("*, clientes(nombre, razon_social), sucursales(codigo)").eq("estado", "por_programar").order("creado_en").limit(300);
+      if (sucursal) pq = pq.eq("sucursal_id", sucursal);
+      const pp = await pq;
+      const pendientes = pp.error ? [] : (pp.data ?? []) as unknown as Envio[];
+      setPorProgramar(pendientes);
+      es = [...es, ...pendientes];
+      setEnvios(es.filter((e) => e.estado !== "por_programar"));
       if (es.length) {
         const { data: ns } = await sb.rpc("envio_notas", { p_envios: es.map((e) => e.id) });
         const m: Record<string, NotaEnvio[]> = {};
@@ -169,18 +178,19 @@ export default function Agenda() {
     setHistorial((data ?? []) as typeof historial);
   };
   const nuevo = (fecha: string) => { setMasDatos(false); setForm(formVacio(fecha)); };
-  const editar = (e: Envio) => { setMasDatos(true); setForm({ id: e.id, clave: crypto.randomUUID(), fecha: e.fecha, hora: e.hora ?? "", destino: e.destino, direccion: e.direccion ?? "",
+  const editar = (e: Envio) => { setMasDatos(true); setForm({ id: e.id, clave: crypto.randomUUID(), fecha: e.fecha ?? hoy(), hora: e.hora ?? "",
+    destino: e.estado === "por_programar" && e.destino === "Por definir" ? "" : e.destino, direccion: e.direccion ?? "",
     contacto: e.contacto ?? "", telefono: e.telefono ?? "", prioridad: e.prioridad, sucursal_id: e.sucursal_id ?? "", chofer: e.chofer ?? "", vehiculo: e.vehiculo ?? "",
     contenido: e.contenido ?? "", notas: e.notas ?? "", ventas: (notas[e.id] ?? []).map((n) => ({ id: n.venta_id, serie: n.serie, folio: n.folio, cliente: n.cliente, total: Number(n.total) })) }); };
 
   const porDia = useMemo(() => {
     const m = new Map<string, Envio[]>();
-    for (const e of envios) (m.get(e.fecha) ?? m.set(e.fecha, []).get(e.fecha)!).push(e);
+    for (const e of envios) { if (!e.fecha) continue; (m.get(e.fecha) ?? m.set(e.fecha, []).get(e.fecha)!).push(e); }
     for (const l of m.values()) l.sort((a, b) => ORDEN_P[a.prioridad] - ORDEN_P[b.prioridad] || (a.hora ?? "").localeCompare(b.hora ?? ""));
     return m;
   }, [envios]);
   const dias = Array.from({ length: 7 }, (_, i) => masDias(lunes, i));
-  const atrasados = envios.filter((e) => e.fecha < hoy() && (e.estado === "programado" || e.estado === "en_ruta")).length;
+  const atrasados = envios.filter((e) => !!e.fecha && e.fecha < hoy() && (e.estado === "programado" || e.estado === "en_ruta")).length;
 
   const Tarjeta = ({ e }: { e: Envio }) => {
     const ns = notas[e.id] ?? [];
@@ -230,6 +240,26 @@ export default function Agenda() {
         <label className="flex items-center gap-2 pb-2"><input type="checkbox" checked={verTodos} onChange={(e) => setVerTodos(e.target.checked)} /> Ver también entregados y cancelados</label>
       </section>
 
+      {porProgramar.length > 0 && (
+        <section className="rounded-md border border-violet-300 bg-violet-50 p-3 text-sm">
+          <div className="font-semibold text-violet-900 mb-2">Por programar ({porProgramar.length}) <span className="font-normal text-xs">· ventas con material para entregar después: ponles día, destino e instrucciones</span></div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {porProgramar.map((e) => {
+              const ns = notas[e.id] ?? [];
+              return (
+                <div key={e.id} className="rounded border border-violet-200 bg-[var(--panel)] p-2 text-xs flex flex-col gap-1">
+                  <button className="text-left" onClick={() => abrirDetalle(e)}>
+                    <b>{e.clientes?.razon_social || e.clientes?.nombre || ns[0]?.cliente || "Sin cliente"}</b>
+                    <span className="block text-[var(--tenue)]">{ns.map((n) => `${n.serie} ${n.folio}`).join(", ") || e.contenido} · desde {fechaMx(e.creado_en)}</span>
+                  </button>
+                  {!solo && <button className="self-start px-2 py-0.5 rounded border border-violet-400 text-violet-900 hover:bg-violet-100" onClick={() => editar(e)}>Programar</button>}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {vista === "semana" ? (
         <div className="grid gap-2 md:grid-cols-7">
           {dias.map((d) => (
@@ -254,7 +284,7 @@ export default function Agenda() {
                 const ns = notas[e.id] ?? [];
                 return (
                   <tr key={e.id} className="border-b border-[var(--borde)] align-top cursor-pointer hover:bg-[var(--resalte)]" onClick={() => abrirDetalle(e)}>
-                    <td className="p-2 whitespace-nowrap capitalize">{diaCorto(e.fecha)}{e.hora && <div className="text-xs text-[var(--tenue)]">{e.hora}</div>}</td>
+                    <td className="p-2 whitespace-nowrap capitalize">{e.fecha ? diaCorto(e.fecha) : "Sin día"}{e.hora && <div className="text-xs text-[var(--tenue)]">{e.hora}</div>}</td>
                     <td className="py-2">{e.destino}<div className="text-xs text-[var(--tenue)]">#{e.numero}{e.sucursales ? ` · sale de ${e.sucursales.codigo}` : ""}</div></td>
                     <td className="py-2">{e.clientes?.razon_social || e.clientes?.nombre || ns[0]?.cliente || ""}
                       <div className="text-xs text-[var(--tenue)]">{ns.length ? ns.map((n) => `${n.serie} ${n.folio}`).join(", ") : e.contenido}</div></td>
@@ -277,7 +307,7 @@ export default function Agenda() {
             <div className="flex justify-between items-start gap-3">
               <div>
                 <h2 className="text-lg font-semibold">Envío #{detalle.numero} · {detalle.destino}</h2>
-                <div className="capitalize">{diaLargo(detalle.fecha)}{detalle.hora ? ` · ${detalle.hora}` : ""}</div>
+                <div className="capitalize">{detalle.fecha ? diaLargo(detalle.fecha) : "Sin día: falta programarlo"}{detalle.hora ? ` · ${detalle.hora}` : ""}</div>
               </div>
               <div className="flex gap-1 flex-wrap justify-end">
                 <span className={`px-1.5 rounded text-xs ${PRIORIDAD[detalle.prioridad].chip}`}>{PRIORIDAD[detalle.prioridad].t}</span>
@@ -318,6 +348,10 @@ export default function Agenda() {
             )}
             <div className="flex flex-wrap justify-end gap-2 mt-4">
               <button className="px-3 py-2 rounded border border-[var(--borde)]" onClick={() => setDetalle(null)}>Cerrar</button>
+              {!solo && detalle.estado === "por_programar" && <>
+                <button className="px-3 py-2 rounded border border-[var(--peligro)] text-[var(--peligro)]" disabled={trabajando} onClick={() => cambiarEstado(detalle, "cancelado")}>No se envía</button>
+                <button className="btn-primario" onClick={() => editar(detalle)}>Programar envío</button>
+              </>}
               {!solo && (detalle.estado === "programado" || detalle.estado === "en_ruta") && <>
                 <button className="px-3 py-2 rounded border border-[var(--peligro)] text-[var(--peligro)]" disabled={trabajando} onClick={() => cambiarEstado(detalle, "cancelado")}>Cancelar envío</button>
                 <button className="px-3 py-2 rounded border border-[var(--acento)] text-[var(--acento)] inline-flex items-center gap-1" onClick={() => editar(detalle)}><IconoEditar /> Editar</button>

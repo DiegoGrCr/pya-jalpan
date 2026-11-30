@@ -47,3 +47,27 @@ describe("agenda de envíos", () => {
     await expect(rpc(conta, "guardar_envio", { idempotency_key: key(), fecha: "2026-12-03", destino: "Landa", contenido: "x" })).rejects.toThrow(/solo consulta/);
   });
 });
+
+
+describe("envío por programar desde la venta (0067)", () => {
+  it("venta con material pendiente crea un envío sin día; al ponerle día queda programado; contado entregado no crea nada", async () => {
+    const pend = await rpc(s.cajeroA, "confirmar_venta", { idempotency_key: key(), sucursal_id: s.sucA, almacen_id: s.almA, cliente_id: s.clienteCredito,
+      partidas: [{ producto_id: s.piso.id, unidad_venta_id: s.piso.caja, cantidad: 2, precio_unitario: 360, entregar_ahora: false }], pagos: [{ forma: "efectivo", importe: 720 }] });
+    const env = await q(`select e.* from envios e join envio_ventas ev on ev.envio_id = e.id where ev.venta_id = $1`, [pend.venta_id]);
+    expect(env).toHaveLength(1);
+    expect(env[0].estado).toBe("por_programar");
+    expect(env[0].fecha).toBeNull();
+    const ya = await rpc(s.cajeroA, "confirmar_venta", { idempotency_key: key(), sucursal_id: s.sucA, almacen_id: s.almA,
+      partidas: [{ producto_id: s.piso.id, unidad_venta_id: s.piso.caja, cantidad: 1, precio_unitario: 360 }], pagos: [{ forma: "efectivo", importe: 360 }] });
+    expect((await q(`select count(*)::int n from envio_ventas where venta_id = $1`, [ya.venta_id]))[0].n).toBe(0);
+    await rpc(s.cajeroA, "guardar_envio", { id: env[0].id, idempotency_key: key(), fecha: "2026-12-10", destino: "Landa de Matamoros", ventas: [pend.venta_id] });
+    expect((await q(`select estado, fecha::text from envios where id = $1`, [env[0].id]))[0]).toEqual({ estado: "programado", fecha: "2026-12-10" });
+  });
+
+  it("si la venta se cancela, su envío pendiente se cancela", async () => {
+    const v = await rpc(s.admin, "confirmar_venta", { idempotency_key: key(), sucursal_id: s.sucA, almacen_id: s.almA, cliente_id: s.clienteCredito,
+      partidas: [{ producto_id: s.piso.id, unidad_venta_id: s.piso.caja, cantidad: 1, precio_unitario: 360, entregar_ahora: false }], pagos: [{ forma: "efectivo", importe: 360 }] });
+    await asUser(s.admin, (c) => c.query(`select public.cancelar_venta($1, 'Prueba')`, [v.venta_id]));
+    expect((await q(`select e.estado from envios e join envio_ventas ev on ev.envio_id = e.id where ev.venta_id = $1`, [v.venta_id]))[0].estado).toBe("cancelado");
+  });
+});

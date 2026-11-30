@@ -142,7 +142,7 @@ export default function DetalleVenta() {
 
   useEffect(() => { recargar(); }, [recargar]);
   // Envíos agendados con esta nota (0059)
-  const [envios, setEnvios] = useState<{ id: string; numero: number; fecha: string; hora: string | null; destino: string; estado: string }[]>([]);
+  const [envios, setEnvios] = useState<{ id: string; numero: number; fecha: string | null; hora: string | null; destino: string; estado: string }[]>([]);
   useEffect(() => {
     supabase().from("envio_ventas").select("envios(id, numero, fecha, hora, destino, estado)").eq("venta_id", id)
       .then(({ data, error }: { data: unknown; error: unknown }) => { if (!error) setEnvios(((data ?? []) as { envios: typeof envios[number] | null }[]).map((x) => x.envios).filter((x): x is typeof envios[number] => !!x && x.estado !== "cancelado")); });
@@ -334,8 +334,10 @@ export default function DetalleVenta() {
     <div className="p-3 sm:p-5">
       {envios.map((e) => (
         <Link key={e.id} href="/agenda" className="block rounded px-4 py-2 bg-sky-50 text-sky-900 border border-sky-200 text-sm hover:underline">
-          🚚 Envío #{e.numero} {e.estado === "entregado" ? "entregado" : "agendado"} para el {new Date(`${e.fecha}T12:00:00`).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" })}
-          {e.hora ? ` (${e.hora})` : ""} a {e.destino}{e.estado === "en_ruta" ? " · en ruta" : ""}
+          {e.estado === "por_programar" || !e.fecha
+            ? <>🚚 Envío #{e.numero} <b>pendiente de programar</b> en la Agenda: falta ponerle día, destino e instrucciones.</>
+            : <>🚚 Envío #{e.numero} {e.estado === "entregado" ? "entregado" : "agendado"} para el {new Date(`${e.fecha}T12:00:00`).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" })}
+              {e.hora ? ` (${e.hora})` : ""} a {e.destino}{e.estado === "en_ruta" ? " · en ruta" : ""}</>}
         </Link>
       ))}
       {msg && (
