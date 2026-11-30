@@ -133,7 +133,7 @@ export default function ListaVentas() {
           </label>
           <label>Tipo
             <select className="campo" value={tipo} onChange={(e) => setTipo(e.target.value as typeof tipo)}>
-              <option value="">Todas</option>{(["contado", "abono", "credito"] as const).map((k) => <option key={k} value={k}>{TIPO_VENTA[k].largo}</option>)}
+              <option value="">Todas</option>{(["contado", "abono"] as const).map((k) => <option key={k} value={k}>{TIPO_VENTA[k].largo}</option>)}
             </select>
           </label>
         </div>

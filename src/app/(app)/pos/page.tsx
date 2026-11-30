@@ -290,7 +290,7 @@ export default function PuntoDeVenta() {
         <div className="flex gap-2 items-center">
           <label>Tipo:</label>
           <select value={carrito.tipo} onChange={(e) => setCarrito((c) => ({ ...c, tipo: e.target.value as Carrito["tipo"] }))} className="border rounded px-2 py-1 bg-[var(--panel)]">
-            <option value="contado">{TIPO_VENTA.contado.largo}</option><option value="credito">{TIPO_VENTA.credito.largo}</option>
+            <option value="contado">{TIPO_VENTA.contado.largo}</option>
           </select>
           <button onClick={() => { if (confirm("¿Vaciar el carrito?")) setCarrito(nuevoCarrito()); }} className="text-sm underline">Vaciar</button>
         </div>

@@ -280,7 +280,7 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
         : p.unidad !== p.unidad_base ? `${nombreConCaja(p.nombre, null, p.formato)} (${fmtCantidad(p.cantidad_base, 4)} ${p.unidad_base})` : nombreConCaja(p.nombre, null, p.formato),
         ...(p.comentario ? [p.comentario] : []),
         ...(p.almacen ? [`Sale de: ${p.almacen}`] : []),   // bodega de donde sale cada renglón
-        " "].join("\n"), // el último renglón se reserva para la línea de impuesto (letra chica)
+        ].join("\n"),
       nP(precio), n4(importe),
     ]),
     theme: "plain", rowPageBreak: "avoid",
@@ -291,12 +291,6 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
     didDrawCell: (d) => {
       if (d.section !== "body") return;
       doc.setDrawColor(200).line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height);
-      if (d.column.index === 3) {
-        const tasa = imp.filas[d.row.index]?.tasa ?? 0;
-        doc.setFontSize(5.5).setTextColor(...TEXTO)
-          .text(`002 IVA | Tipo Factor: Tasa | Tasa: ${tasa.toFixed(4)}`, d.cell.x + d.cell.width / 2, d.cell.y + d.cell.height - d.cell.padding("bottom") - 0.8, { align: "center" });
-        doc.setFontSize(8);
-      }
     },
   });
   y = (doc as Doc & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 2.5;

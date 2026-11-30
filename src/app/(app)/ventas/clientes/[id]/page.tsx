@@ -151,21 +151,13 @@ export default function FichaCliente() {
         </div>
       </div>
 
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5 text-sm">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 text-sm">
         <div className="rounded-md border border-[var(--borde)] bg-[var(--panel)] p-3"><div className="text-[var(--tenue)]">Saldo a favor</div>
           <div className="text-2xl font-semibold text-emerald-700">{$(c.saldo_a_favor ?? 0)}</div></div>
         <div className="rounded-md border border-[var(--borde)] bg-[var(--panel)] p-3"><div className="text-[var(--tenue)]">Por cobrar</div>
           <div className={`text-2xl font-semibold ${porCobrar > 0 ? "text-amber-700" : ""}`}>{$(porCobrar)}</div>
           <div className="text-xs text-[var(--tenue)]">{conSaldo.length} venta{conSaldo.length === 1 ? "" : "s"} con saldo</div>
           {vencido > 0 && <div className="text-xs font-semibold text-[var(--peligro)]">{$(vencido)} vencido</div>}</div>
-        <button className="text-left rounded-md border border-[var(--borde)] bg-[var(--panel)] p-3 hover:border-[var(--acento)]" onClick={() => setPestana("credito")}>
-          <div className="text-[var(--tenue)]">Crédito disponible</div>
-          {c.es_publico_general ? <div className="text-lg">Sin crédito</div>
-            : c.bloqueado ? <div className="text-lg font-semibold text-[var(--peligro)]">Bloqueado</div>
-            : limite > 0 ? <><div className={`text-2xl font-semibold ${disponible <= 0 ? "text-[var(--peligro)]" : ""}`}>{$(disponible)}</div>
-                <div className="text-xs text-[var(--tenue)]">de {$(limite)} · {c.dias_credito} día{c.dias_credito === 1 ? "" : "s"}</div></>
-            : <div className="text-lg text-[var(--tenue)]">Sin crédito</div>}
-        </button>
         <div className="rounded-md border border-[var(--borde)] bg-[var(--panel)] p-3"><div className="text-[var(--tenue)]">Última compra</div>
           {det?.ultima_total != null ? <><div className="text-2xl font-semibold">{$(det.ultima_total)}</div>
             <div className="text-xs text-[var(--tenue)]">{det.ultima_fecha ? fechaMx(det.ultima_fecha) : ""}</div></> : <div className="text-lg text-[var(--tenue)]">—</div>}</div>
@@ -177,9 +169,9 @@ export default function FichaCliente() {
 
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] text-sm">
         <div className="flex gap-1 border-b border-[var(--borde)] px-4 pt-2">
-          {(["cartera", "ventas", "abonos", "credito", "datos"] as const).map((t) => (
+          {(["cartera", "ventas", "abonos", "datos"] as const).map((t) => (
             <button key={t} onClick={() => setPestana(t)} className={`px-3 py-1.5 rounded-t border border-b-0 ${pestana === t ? "border-[var(--borde)] font-semibold" : "border-transparent text-[var(--acento)]"}`}>
-              {t === "cartera" ? "Saldo a favor" : t === "ventas" ? "Ventas" : t === "abonos" ? "Abonos" : t === "credito" ? "Crédito" : "Datos"}
+              {t === "cartera" ? "Saldo a favor" : t === "ventas" ? "Ventas" : t === "abonos" ? "Abonos" : "Datos"}
             </button>
           ))}
         </div>

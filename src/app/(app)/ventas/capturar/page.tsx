@@ -763,11 +763,8 @@ export default function CapturarVenta() {
           </> : <>
           <label>Tipo de venta:
             <select className="campo" value={c.tipo} disabled={!!c.edicion || !!c.apartar || !!c.liquidar} onChange={(e) => setC((v) => ({ ...v, tipo: e.target.value as Captura["tipo"] }))}>
-              {(["contado", "abono", "credito"] as const).map((k) => <option key={k} value={k}>{TIPO_VENTA[k].largo}</option>)}
+              {(c.tipo === "credito" ? ["contado", "abono", "credito"] as const : ["contado", "abono"] as const).map((k) => <option key={k} value={k}>{TIPO_VENTA[k].largo}</option>)}
             </select>
-          </label>
-          <label>Días de crédito:
-            <input className="campo" readOnly value={c.tipo === "credito" ? (c.cliente?.dias_credito ?? 0) : 0} />
           </label>
           <label>Orden de compra:
             <input className="campo" value={c.ordenCompra ?? ""} onChange={(e) => setC((v) => ({ ...v, ordenCompra: e.target.value }))} />

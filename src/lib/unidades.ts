@@ -154,8 +154,9 @@ export const fmtPrecio = (v: Decimal.Value) =>
 /** Tipo de venta con su clave de método de pago (PUE / PPD), como se muestra al capturar. */
 export const TIPO_VENTA: Record<"contado" | "abono" | "credito", { corto: string; largo: string }> = {
   contado: { corto: "PUE", largo: "PUE (Pago en una sola exhibición)" },
-  abono:   { corto: "PPD", largo: "PPD (Pago en parcialidades o diferido)" },
-  credito: { corto: "Crédito", largo: "Crédito (PPD, con días de crédito)" },
+  abono:   { corto: "PPD", largo: "PPD (Pago en parcialidades)" },
+  // Ya no se vende a crédito (solo contado o en parcialidades); queda para mostrar ventas anteriores
+  credito: { corto: "Crédito", largo: "Crédito (ventas anteriores)" },
 };
 export const tipoVentaDe = (tipo: string, conAbono?: boolean | null) =>
   TIPO_VENTA[tipo === "credito" ? "credito" : conAbono ? "abono" : "contado"];
