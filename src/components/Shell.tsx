@@ -10,26 +10,27 @@ import { useEffect, useState } from "react";
 import { aplicarTema } from "@/lib/temas";
 import { supabase } from "@/lib/supabase/client";
 import { NOMBRE_SISTEMA } from "@/lib/marca";
+import IconoDeMenu, { type IconoMenu } from "@/components/IconosMenu";
 import { LATIDO_MS, dejarSesion, latirSesion, salirLocal } from "@/lib/sesion";
 
 interface Item { texto: string; href: string }
-interface Grupo { texto: string; icono: string; href?: string; items?: Item[] }
+interface Grupo { texto: string; icono: IconoMenu; href?: string; items?: Item[] }
 
 export const MENU: Grupo[] = [
-  { texto: "Inicio", icono: "⌂", href: "/" },
-  { texto: "Agenda", icono: "▦", href: "/agenda" },
-  { texto: "Compras", icono: "🛒", items: [
+  { texto: "Inicio", icono: "inicio", href: "/" },
+  { texto: "Agenda", icono: "agenda", href: "/agenda" },
+  { texto: "Compras", icono: "compras", items: [
     { texto: "Productos", href: "/compras/productos" },
     { texto: "Proveedores", href: "/compras/proveedores" },
     { texto: "Catálogos", href: "/compras/catalogos" },
   ] },
-  { texto: "Inventarios", icono: "▤", items: [
+  { texto: "Inventarios", icono: "inventarios", items: [
     { texto: "Almacenes y existencias", href: "/inventarios/existencias" },
     { texto: "Recepción de mercancía", href: "/inventarios/recepcion" },
     { texto: "Traspasos", href: "/inventarios/traspasos" },
     { texto: "Ajustes y conteo", href: "/inventarios/ajustes" },
   ] },
-  { texto: "Ventas", icono: "$", items: [
+  { texto: "Ventas", icono: "ventas", items: [
     { texto: "Clientes", href: "/ventas/clientes" },
     { texto: "Cotizaciones", href: "/ventas/cotizaciones" },
     { texto: "Apartados", href: "/ventas/apartados" },
@@ -38,24 +39,24 @@ export const MENU: Grupo[] = [
     { texto: "Capturar venta", href: "/ventas/capturar" },
     { texto: "Punto de venta", href: "/pos" },
   ] },
-  { texto: "Finanzas", icono: "≡", items: [
+  { texto: "Finanzas", icono: "finanzas", items: [
     { texto: "Cuentas por cobrar", href: "/finanzas/cuentas-por-cobrar" },
     { texto: "Pagos de clientes", href: "/finanzas/pagos" },
     { texto: "Corte de caja", href: "/finanzas/corte" },
     { texto: "Gastos", href: "/finanzas/gastos" },
   ] },
-  { texto: "Créditos", icono: "▭", items: [
+  { texto: "Créditos", icono: "creditos", items: [
     { texto: "Estado de cuenta de clientes", href: "/creditos/estado-de-cuenta" },
     { texto: "Facturar ventas", href: "/creditos/facturar" },
     { texto: "Notas de crédito", href: "/creditos/notas-de-credito" },
   ] },
-  { texto: "Reportes", icono: "▥", items: [
+  { texto: "Reportes", icono: "reportes", items: [
     { texto: "Ventas", href: "/reportes/ventas" },
     { texto: "Resumen contable", href: "/reportes/contable" },
     { texto: "Inventarios", href: "/reportes/inventarios" },
     { texto: "Cobranza", href: "/reportes/cobranza" },
   ] },
-  { texto: "Configuración", icono: "⚙", items: [
+  { texto: "Configuración", icono: "configuracion", items: [
     { texto: "Empresa y documentos", href: "/configuracion/empresa" },
     { texto: "Sucursales", href: "/configuracion/sucursales" },
     { texto: "Usuarios", href: "/configuracion/usuarios" },
@@ -156,7 +157,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             const activo = ruta[0] === g.texto;
             const contenido = (
               <span className="flex items-center gap-3 px-4 py-2.5">
-                <span className="w-4 text-center opacity-80">{g.icono}</span>{g.texto}
+                <span className="w-5 flex justify-center opacity-90 shrink-0"><IconoDeMenu nombre={g.icono} /></span>{g.texto}
               </span>
             );
             return (
