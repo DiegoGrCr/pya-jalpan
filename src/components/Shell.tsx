@@ -21,6 +21,7 @@ export const MENU: Grupo[] = [
   { texto: "Compras", icono: "🛒", items: [
     { texto: "Productos", href: "/compras/productos" },
     { texto: "Proveedores", href: "/compras/proveedores" },
+    { texto: "Catálogos", href: "/compras/catalogos" },
   ] },
   { texto: "Inventarios", icono: "▤", items: [
     { texto: "Almacenes y existencias", href: "/inventarios/existencias" },

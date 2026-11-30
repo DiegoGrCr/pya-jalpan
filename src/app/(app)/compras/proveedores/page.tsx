@@ -7,10 +7,13 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { DialogoProveedor, type Proveedor } from "@/components/DialogoProveedor";
 import { BotonAccion } from "@/components/Iconos";
+import Link from "next/link";
+import Catalogos from "@/components/Catalogos";
 
 export default function Proveedores() {
   const [filas, setFilas] = useState<Proveedor[]>([]);
-  const [marcasDe, setMarcasDe] = useState<Record<string, string[]>>({});
+  const [marcasDe, setMarcasDe] = useState<Record<string, { id: string; nombre: string }[]>>({});
+  const [catalogo, setCatalogo] = useState<Proveedor | null>(null);
   const [texto, setTexto] = useState("");
   const [inactivos, setInactivos] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
@@ -24,17 +27,17 @@ export default function Proveedores() {
     const { data, error } = await q;
     if (error) { setMsg(mensajeError(error)); return; }
     setFilas((data ?? []) as Proveedor[]);
-    const pm = await sb.from("proveedor_marcas").select("proveedor_id, marcas(nombre)");
-    const m: Record<string, string[]> = {};
-    if (!pm.error) for (const x of (pm.data ?? []) as unknown as { proveedor_id: string; marcas: { nombre: string } | null }[])
-      if (x.marcas) (m[x.proveedor_id] ??= []).push(x.marcas.nombre);
-    for (const k of Object.keys(m)) m[k].sort((a, b) => a.localeCompare(b));
+    const pm = await sb.from("proveedor_marcas").select("proveedor_id, marcas(id, nombre)");
+    const m: Record<string, { id: string; nombre: string }[]> = {};
+    if (!pm.error) for (const x of (pm.data ?? []) as unknown as { proveedor_id: string; marcas: { id: string; nombre: string } | null }[])
+      if (x.marcas) (m[x.proveedor_id] ??= []).push(x.marcas);
+    for (const k of Object.keys(m)) m[k].sort((a, b) => a.nombre.localeCompare(b.nombre));
     setMarcasDe(m);
   }, [inactivos]);
   useEffect(() => { cargar(); }, [cargar]);
 
   const t = texto.trim().toLowerCase();
-  const vis = t ? filas.filter((x) => `${x.nombre} ${x.rfc ?? ""} ${x.telefono ?? ""} ${x.contacto ?? ""} ${(marcasDe[x.id] ?? []).join(" ")}`.toLowerCase().includes(t)) : filas;
+  const vis = t ? filas.filter((x) => `${x.nombre} ${x.rfc ?? ""} ${x.telefono ?? ""} ${x.contacto ?? ""} ${(marcasDe[x.id] ?? []).map((m) => m.nombre).join(" ")}`.toLowerCase().includes(t)) : filas;
 
   return (
     <div className="p-3 sm:p-5 flex flex-col gap-4">
@@ -54,7 +57,7 @@ export default function Proveedores() {
             <th className="font-normal">Correo</th><th className="font-normal">Marcas que maneja</th><th className="font-normal text-right pr-2">Días crédito</th><th className="pr-2" /></tr></thead>
           <tbody>
             {vis.map((x) => {
-              const ms = marcasDe[x.id] ?? [];
+              const ms = (marcasDe[x.id] ?? []).map((m) => m.nombre);
               return (
                 <tr key={x.id} className="border-b border-[var(--borde)] align-top">
                   <td className="p-2">{x.nombre}{!x.activo && <span className="text-[var(--tenue)]"> (inactivo)</span>}</td>
@@ -73,7 +76,8 @@ export default function Proveedores() {
                   </td>
                   <td className="py-2 text-right pr-2">{x.dias_credito}</td>
                   <td className="pr-2 py-1 text-right whitespace-nowrap"><span className="inline-flex gap-1">
-                    <BotonAccion tipo="abrir" titulo={`Catálogo de ${x.nombre}`} href={`/compras/productos?proveedor=${x.id}`} />
+                    <button className="px-2 h-7 rounded border border-[var(--acento)] text-[var(--acento)] text-xs hover:bg-[var(--resalte)]" title={`Catálogos en PDF de ${x.nombre}`}
+                      onClick={() => setCatalogo(x)}>Catálogos</button>
                     <BotonAccion tipo="editar" titulo={`Editar ${x.nombre}`} onClick={() => setEditando(x)} />
                   </span></td>
                 </tr>
@@ -83,6 +87,21 @@ export default function Proveedores() {
           </tbody>
         </table>
       </section>
+      {catalogo && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-3" onClick={() => setCatalogo(null)}>
+          <div role="dialog" aria-label="Catálogos del proveedor" className="bg-[var(--panel)] rounded-md shadow-lg w-full max-w-2xl p-5 max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-start gap-3 mb-3">
+              <div>
+                <h2 className="text-lg font-semibold">Catálogos de {catalogo.nombre}</h2>
+                <p className="text-xs text-[var(--tenue)]">De sus marcas: {(marcasDe[catalogo.id] ?? []).map((m) => m.nombre).join(", ") || "ninguna asignada"}</p>
+              </div>
+              <button className="text-xl leading-none text-[var(--tenue)]" aria-label="Cerrar" onClick={() => setCatalogo(null)}>✕</button>
+            </div>
+            <Catalogos proveedor={{ id: catalogo.id, nombre: catalogo.nombre, marcas: marcasDe[catalogo.id] ?? [] }} />
+            <div className="mt-3 text-sm text-right"><Link className="underline" href={`/compras/productos?proveedor=${catalogo.id}`}>Ver los productos de sus marcas en el sistema →</Link></div>
+          </div>
+        </div>
+      )}
       {editando !== undefined && (
         <DialogoProveedor inicial={editando} alCerrar={() => setEditando(undefined)} alGuardar={() => { setEditando(undefined); cargar(); }} />
       )}
