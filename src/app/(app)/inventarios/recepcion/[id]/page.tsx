@@ -25,7 +25,7 @@ export default function DetalleRecepcion({ params }: { params: Promise<{ id: str
   const [nombres, setNombres] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [cancelar, setCancelar] = useState<string | null>(null);
-  const [refDoc, setRefDoc] = useState<{ referencia_tipo: string | null; referencia: string | null } | null>(null);   // 0064
+  const [refDoc, setRefDoc] = useState<{ referencia_tipo: string | null; referencia: string | null; recibio_nombre?: string | null } | null>(null);   // 0064 / 0065
   const [trabajando, setTrabajando] = useState(false);
 
   const cargar = useCallback(async () => {
@@ -37,8 +37,11 @@ export default function DetalleRecepcion({ params }: { params: Promise<{ id: str
     if (!data) { setMsg({ tipo: "error", texto: "No se encontró la recepción o no tienes acceso a su sucursal." }); return; }
     const x = data as unknown as Entrada;
     setE(x);
-    supabase().from("entradas").select("referencia_tipo, referencia").eq("id", id).maybeSingle()
-      .then(({ data: r, error: er }: { data: unknown; error: unknown }) => { if (!er) setRefDoc(r as typeof refDoc); });
+    (async () => {
+      let r = await supabase().from("entradas").select("referencia_tipo, referencia, recibio_nombre").eq("id", id).maybeSingle();
+      if (r.error) r = await supabase().from("entradas").select("referencia_tipo, referencia").eq("id", id).maybeSingle();
+      if (!r.error) setRefDoc(r.data as typeof refDoc);
+    })();
     const ids = [x.usuario_id, x.cancelada_por].filter((v): v is string => !!v);
     if (ids.length) setNombres(await nombresUsuarios(ids));
   }, [id]);
@@ -79,7 +82,7 @@ export default function DetalleRecepcion({ params }: { params: Promise<{ id: str
         <tr><td colspan="4" class="r">I.V.A.</td><td class="r">$${fmtImporte(e.iva)}</td></tr>
         <tr class="t"><td colspan="4" class="r">Total</td><td class="r">$${fmtImporte(e.total)}</td></tr></tfoot></table>
       ${e.comentarios ? `<p>Comentarios: ${esc(e.comentarios)}</p>` : ""}
-      <div class="firmas"><div>Entregó (proveedor)</div><div>Recibió</div></div></body></html>`);
+      <div class="firmas"><div>Entregó (proveedor)</div><div>Recibió${refDoc?.recibio_nombre ? `: ${esc(refDoc.recibio_nombre)}` : ""}</div></div></body></html>`);
     w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
   };
 
@@ -102,7 +105,8 @@ export default function DetalleRecepcion({ params }: { params: Promise<{ id: str
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-sm">
         <div><span className="text-[var(--tenue)]">Fecha:</span> {fechaMx(e.fecha)}</div>
         <div><span className="text-[var(--tenue)]">Almacén:</span> {e.sucursales?.codigo} · {e.almacenes?.nombre}</div>
-        <div><span className="text-[var(--tenue)]">Recibió:</span> {e.usuario_id ? nombres[e.usuario_id] ?? "" : ""}</div>
+        <div><span className="text-[var(--tenue)]">Recibió:</span> {refDoc?.recibio_nombre || "—"}
+          <span className="text-xs text-[var(--tenue)]"> · capturó {e.usuario_id ? nombres[e.usuario_id] ?? "" : ""}</span></div>
         <div><span className="text-[var(--tenue)]">Proveedor:</span> {e.proveedores?.nombre ?? "—"}</div>
         <div><span className="text-[var(--tenue)]">{TIPO[e.tipo_documento ?? ""] ?? "Documento"}:</span> {e.documento_proveedor ?? "—"}
           {e.fecha_documento && <> del {e.fecha_documento.split("-").reverse().join("/")}</>}</div>

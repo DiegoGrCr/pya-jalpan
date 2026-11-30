@@ -34,6 +34,7 @@ export default function NuevaRecepcion() {
   const [refTipo, setRefTipo] = useState<"" | "codigo_marca" | "folio_fiscal" | "generico">("");
   const [referencia, setReferencia] = useState("");
   const [comentarios, setComentarios] = useState("");
+  const [recibio, setRecibio] = useState("");   // nombre de quien recibe (0065)
   const [renglones, setRenglones] = useState<Renglon[]>([]);
   const [texto, setTexto] = useState("");
   const [resultados, setResultados] = useState<Producto[]>([]);
@@ -94,6 +95,7 @@ export default function NuevaRecepcion() {
 
   const faltan = [
     !almacen && "Elige el almacén.",
+    !recibio.trim() && "Escribe el nombre de quien recibe.",
     !refTipo && "Elige el identificador del documento (código de marca, folio fiscal o código genérico).",
     refTipo === "codigo_marca" && !referencia.trim() && "Escribe el código de marca del documento.",
     refTipo === "folio_fiscal" && !/^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/.test(referencia.trim().toUpperCase()) && "El folio fiscal debe tener 36 caracteres: 8-4-4-4-12.",
@@ -109,7 +111,7 @@ export default function NuevaRecepcion() {
       const { data, error } = await supabase().rpc("registrar_entrada", { p: {
         idempotency_key: clave, almacen_id: almacen, proveedor_id: proveedor || null, documento_proveedor: documento.trim() || null,
         comentarios: comentarios.trim() || null, tipo_documento: tipoDoc, fecha_documento: fechaDoc || null,
-        referencia_tipo: refTipo || null, referencia: refTipo === "generico" ? null : referencia.trim() || null,
+        recibio_nombre: recibio.trim() || null, referencia_tipo: refTipo || null, referencia: refTipo === "generico" ? null : referencia.trim() || null,
         dias_credito: Number(diasCredito) || 0, descuento: t.d,
         partidas: renglones.map((r) => ({ producto_id: r.producto.id, unidad_venta_id: r.unidadId, cantidad: num(r.cantidad), costo_unitario: num(r.costo), iva_tasa: num(r.iva) })),
       } });
@@ -166,7 +168,8 @@ export default function NuevaRecepcion() {
         </label>
         <label>Fecha del documento<input type="date" className="campo" value={fechaDoc} onChange={(e) => setFechaDoc(e.target.value)} /></label>
         <label>Días de crédito<input className="campo" inputMode="numeric" value={diasCredito} onChange={(e) => setDiasCredito(e.target.value)} /></label>
-        <label className="sm:col-span-2">Comentarios<input className="campo" value={comentarios} onChange={(e) => setComentarios(e.target.value)} /></label>
+        <label>¿Quién recibió?<input className={`campo ${!recibio.trim() ? "campo-requerido" : ""}`} placeholder="Nombre de la persona" value={recibio} onChange={(e) => setRecibio(e.target.value)} /></label>
+        <label className="sm:col-span-2 lg:col-span-1">Comentarios<input className="campo" value={comentarios} onChange={(e) => setComentarios(e.target.value)} /></label>
       </section>
 
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-4 flex flex-col gap-3">

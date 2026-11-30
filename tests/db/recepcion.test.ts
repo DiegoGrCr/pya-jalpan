@@ -86,7 +86,8 @@ describe("identificador del documento (0064)", () => {
     const prod = (await consulta(`select p.id, u.id unidad from productos p join unidades_venta u on u.producto_id = p.id and u.es_base where p.sku = 'PIS-001'`))[0];
     const base = { almacen_id: alm.id, partidas: [{ producto_id: prod.id, unidad_venta_id: prod.unidad, cantidad: 1, costo_unitario: 100 }] };
     const ref = async (id: string) => (await consulta(`select referencia_tipo, referencia from entradas where id = $1`, [id]))[0];
-    const a = await llamar(usr, "registrar_entrada", { ...base, idempotency_key: clave(), referencia_tipo: "codigo_marca", referencia: "dal-778" });
+    const a = await llamar(usr, "registrar_entrada", { ...base, idempotency_key: clave(), referencia_tipo: "codigo_marca", referencia: "dal-778", recibio_nombre: " Persona Ficticia " });
+    expect((await consulta(`select recibio_nombre from entradas where id = $1`, [a.entrada_id]))[0].recibio_nombre).toBe("Persona Ficticia");
     expect(await ref(a.entrada_id)).toEqual({ referencia_tipo: "codigo_marca", referencia: "DAL-778" });
     await expect(llamar(usr, "registrar_entrada", { ...base, idempotency_key: clave(), referencia_tipo: "folio_fiscal", referencia: "123" })).rejects.toThrow(/36 caracteres/);
     await expect(llamar(usr, "registrar_entrada", { ...base, idempotency_key: clave(), referencia_tipo: "codigo_marca" })).rejects.toThrow(/código de marca/);
