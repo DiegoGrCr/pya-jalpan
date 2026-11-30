@@ -32,12 +32,22 @@ export default function Productos() {
   const [puedeEditar, setPuedeEditar] = useState(false);
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [cargando, setCargando] = useState(true);
+  // Catálogo de un proveedor (?proveedor=id): productos de las marcas que maneja (0061)
+  const [proveedor, setProveedor] = useState<{ id: string; nombre: string; marcas: { id: string; nombre: string }[] } | null>(null);
 
   useEffect(() => {
     const g = new URLSearchParams(window.location.search).get("guardado");
     if (g) setMsg({ tipo: "ok", texto: `Producto ${g} guardado.` });
     const el = new URLSearchParams(window.location.search).get("eliminado");
     if (el) setMsg({ tipo: "ok", texto: `Producto ${el} eliminado.` });
+    const provId = new URLSearchParams(window.location.search).get("proveedor");
+    if (provId) (async () => {
+      const sb = supabase();
+      const [pv, pm] = await Promise.all([sb.from("proveedores").select("id, nombre").eq("id", provId).maybeSingle(),
+        sb.from("proveedor_marcas").select("marcas(id, nombre)").eq("proveedor_id", provId)]);
+      if (pv.data) setProveedor({ id: pv.data.id, nombre: pv.data.nombre,
+        marcas: ((pm.data ?? []) as unknown as { marcas: { id: string; nombre: string } | null }[]).map((x) => x.marcas).filter((x): x is { id: string; nombre: string } => !!x) });
+    })();
     (async () => {
       const sb = supabase();
       const [m, c, lp, perm] = await Promise.all([
@@ -63,6 +73,7 @@ export default function Productos() {
       const t = texto.trim().replace(/[%,()]/g, "");
       if (t) q = q.or(`nombre.ilike.%${t}%,sku.ilike.%${t}%,codigo_barras.eq.${t},formato.ilike.%${t}%`);
       if (marca) { const { data } = await sb.from("marcas").select("id").eq("nombre", marca).maybeSingle(); q = q.eq("marca_id", data?.id ?? "00000000-0000-0000-0000-000000000000"); }
+      if (proveedor) q = q.in("marca_id", proveedor.marcas.length ? proveedor.marcas.map((x) => x.id) : ["00000000-0000-0000-0000-000000000000"]);
       if (categoria) { const { data } = await sb.from("categorias").select("id").eq("nombre", categoria).maybeSingle(); q = q.eq("categoria_id", data?.id ?? "00000000-0000-0000-0000-000000000000"); }
       const { data, error, count } = await q;
       if (error) {
@@ -73,7 +84,7 @@ export default function Productos() {
       setTotal(count ?? 0);
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); }
     finally { setCargando(false); }
-  }, [texto, marca, categoria, inactivos, pagina]);
+  }, [texto, marca, categoria, inactivos, pagina, proveedor]);
 
   useEffect(() => { const h = setTimeout(cargar, 250); return () => clearTimeout(h); }, [cargar]);
   useEffect(() => { setPagina(0); }, [texto, marca, categoria, inactivos]);
@@ -107,7 +118,7 @@ export default function Productos() {
   return (
     <div className="p-3 sm:p-5 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-xl font-semibold">Productos</h1>
+        <h1 className="text-xl font-semibold">{proveedor ? `Catálogo · ${proveedor.nombre}` : "Productos"}</h1>
         <div className="flex gap-3 flex-wrap items-center text-sm">
           <button className="underline" onClick={descargarPlantilla}>Descargar plantilla de Excel</button>
           {puedeEditar && <Link href="/compras/productos/importar" className="underline">Importar desde Excel</Link>}
@@ -116,6 +127,15 @@ export default function Productos() {
       </div>
       {msg && <div role="alert" className={`rounded px-4 py-2 ${msg.tipo === "ok" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{msg.texto}</div>}
 
+      {proveedor && (
+        <div className="rounded px-4 py-2 bg-sky-50 text-sky-900 border border-sky-200 text-sm flex flex-wrap justify-between gap-2">
+          <span>Catálogo de <b>{proveedor.nombre}</b>: {proveedor.marcas.length
+            ? <>productos de sus marcas ({proveedor.marcas.map((m) => m.nombre).join(", ")}).</>
+            : <>todavía no tiene marcas asignadas. Asígnalas en Compras › Proveedores › editar.</>}</span>
+          <span className="flex gap-3"><Link className="underline" href="/compras/proveedores">← Proveedores</Link>
+            <button className="underline" onClick={() => { setProveedor(null); window.history.replaceState(null, "", "/compras/productos"); }}>Ver todos los productos</button></span>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] items-end text-sm">
         <label>Buscar<input className="campo" placeholder="Descripción, SKU, formato o código de barras" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
         <label>Marca
