@@ -67,6 +67,7 @@ export default function Agenda() {
   const [trabajando, setTrabajando] = useState(false);
   const [busca, setBusca] = useState<{ texto: string; lista: NotaElegida[] }>({ texto: "", lista: [] });
   const [porProgramar, setPorProgramar] = useState<Envio[]>([]);
+  const [atrasadosLista, setAtrasadosLista] = useState<Envio[]>([]);   // de días anteriores sin entregar (de cualquier semana)
   const [masDatos, setMasDatos] = useState(false);   // el desplegable de datos opcionales
 
   const rango = vista === "semana" ? { d: lunes, h: masDias(lunes, 6) } : { d: desde, h: hasta };
@@ -112,7 +113,14 @@ export default function Agenda() {
       const pp = await pq;
       const pendientes = pp.error ? [] : (pp.data ?? []) as unknown as Envio[];
       setPorProgramar(pendientes);
-      es = [...es, ...pendientes];
+      // Atrasados: días anteriores sin marcar como entregados, aunque sean de otra semana
+      let aq = sb.from("envios").select("*, clientes(nombre, razon_social), sucursales(codigo)").in("estado", ["programado", "en_ruta"]).lt("fecha", hoy()).order("fecha").limit(300);
+      if (sucursal) aq = aq.eq("sucursal_id", sucursal);
+      const at = await aq;
+      const atrasadosTodos = at.error ? [] : (at.data ?? []) as unknown as Envio[];
+      setAtrasadosLista(atrasadosTodos);
+      const ids = new Set(es.map((e) => e.id));
+      es = [...es, ...pendientes, ...atrasadosTodos.filter((e) => !ids.has(e.id))];
       setEnvios(es.filter((e) => e.estado !== "por_programar"));
       if (es.length) {
         const { data: ns } = await sb.rpc("envio_notas", { p_envios: es.map((e) => e.id) });
@@ -190,7 +198,7 @@ export default function Agenda() {
     return m;
   }, [envios]);
   const dias = Array.from({ length: 7 }, (_, i) => masDias(lunes, i));
-  const atrasados = envios.filter((e) => !!e.fecha && e.fecha < hoy() && (e.estado === "programado" || e.estado === "en_ruta")).length;
+
 
   const Tarjeta = ({ e }: { e: Envio }) => {
     const ns = notas[e.id] ?? [];
@@ -218,7 +226,19 @@ export default function Agenda() {
         {!solo && <button className="btn-primario" onClick={() => nuevo(vista === "semana" && lunes > hoy() ? lunes : hoy())}>+ Agendar envío</button>}
       </div>
       {msg && <div role={msg.tipo === "ok" ? "status" : "alert"} className={`rounded px-4 py-2 ${msg.tipo === "ok" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{msg.texto}</div>}
-      {atrasados > 0 && <div className="rounded px-4 py-2 bg-red-50 text-red-800 border border-red-200 text-sm">Hay {atrasados} envío{atrasados === 1 ? "" : "s"} de días anteriores sin marcar como entregado{atrasados === 1 ? "" : "s"}.</div>}
+      {atrasadosLista.length > 0 && (
+        <section className="rounded-md border border-red-300 bg-red-50 p-3 text-sm">
+          <div className="font-semibold text-red-800 mb-2">Atrasados ({atrasadosLista.length}) <span className="font-normal text-xs">· de días anteriores sin marcar como entregados: márcalos como entregados o vuelve a programarlos</span></div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {atrasadosLista.map((e) => (
+              <div key={e.id} className="flex flex-col gap-1">
+                <span className="text-xs text-red-800 capitalize">{e.fecha ? diaLargo(e.fecha) : ""}</span>
+                <Tarjeta e={e} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 flex flex-wrap gap-3 items-end text-sm">
         <div className="flex rounded border border-[var(--borde)] overflow-hidden">
