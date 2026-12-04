@@ -101,6 +101,31 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { setMenuMovil(false); }, [path]);
 
+  // Avisos del menú: pendientes de la Agenda (envíos por programar, atrasados y los de hoy).
+  // Se revisan al cambiar de pantalla y cada 2 minutos; si falta la migración de la agenda, no se muestra nada.
+  const [avisos, setAvisos] = useState<{ porProgramar: number; atrasados: number; hoy: number }>({ porProgramar: 0, atrasados: 0, hoy: 0 });
+  useEffect(() => {
+    let vivo = true;
+    const revisar = async () => {
+      const sb = supabase();
+      const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+      const contar = async (q: PromiseLike<{ count: number | null; error: unknown }>) => { const r = await q; return r.error ? 0 : r.count ?? 0; };
+      const [pp, at, hy] = await Promise.all([
+        contar(sb.from("envios").select("id", { count: "exact", head: true }).eq("estado", "por_programar")),
+        contar(sb.from("envios").select("id", { count: "exact", head: true }).in("estado", ["programado", "en_ruta"]).lt("fecha", hoy)),
+        contar(sb.from("envios").select("id", { count: "exact", head: true }).in("estado", ["programado", "en_ruta"]).eq("fecha", hoy)),
+      ]);
+      if (vivo) setAvisos({ porProgramar: pp, atrasados: at, hoy: hy });
+    };
+    revisar();
+    const h = setInterval(revisar, 120_000);
+    window.addEventListener("agenda:cambio", revisar);   // la Agenda avisa al guardar o cambiar un envío
+    return () => { vivo = false; clearInterval(h); window.removeEventListener("agenda:cambio", revisar); };
+  }, [path]);
+  const pendientesAgenda = avisos.porProgramar + avisos.atrasados;
+  const textoAvisoAgenda = [avisos.porProgramar && `${avisos.porProgramar} por programar`, avisos.atrasados && `${avisos.atrasados} atrasado${avisos.atrasados === 1 ? "" : "s"}`,
+    avisos.hoy && `${avisos.hoy} para hoy`].filter(Boolean).join(" · ");
+
   // Un usuario, una sesión (0049): cada minuto avisa que este navegador sigue abierto.
   // Si otro equipo tomó la sesión o un administrador la cerró, aquí se sale.
   useEffect(() => {
@@ -132,7 +157,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
       <header className="h-12 flex items-center gap-3 px-3 text-white" style={{ background: "var(--barra)" }}>
-        <button className="sm:hidden text-xl" onClick={() => setMenuMovil((v) => !v)} aria-label="Menú">☰</button>
+        <button className="sm:hidden text-xl relative" onClick={() => setMenuMovil((v) => !v)} aria-label={pendientesAgenda > 0 ? `Menú (Agenda: ${textoAvisoAgenda})` : "Menú"}>☰
+          {pendientesAgenda > 0 && <span className="absolute top-0 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 border border-[var(--barra)]" />}</button>
         <Link href="/" className="font-semibold tracking-wide flex items-center gap-2">
           <img src="/logo-cubo.svg" alt="" width={22} height={24} className="shrink-0" />{NOMBRE_SISTEMA}</Link>
         <span className="flex-1 truncate text-lg">{usuario}</span>
@@ -157,7 +183,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             const activo = ruta[0] === g.texto;
             const contenido = (
               <span className="flex items-center gap-3 px-4 py-2.5">
-                <span className="w-5 flex justify-center opacity-90 shrink-0"><IconoDeMenu nombre={g.icono} /></span>{g.texto}
+                <span className="w-5 flex justify-center opacity-90 shrink-0"><IconoDeMenu nombre={g.icono} /></span>
+                <span className="flex-1">{g.texto}</span>
+                {g.href === "/agenda" && (pendientesAgenda > 0 || avisos.hoy > 0) && (
+                  <span title={textoAvisoAgenda} aria-label={`Agenda: ${textoAvisoAgenda}`}
+                    className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold grid place-items-center ${pendientesAgenda > 0 ? "bg-red-500 text-white" : "bg-white/20 text-white"}`}>
+                    {pendientesAgenda > 0 ? pendientesAgenda : avisos.hoy}</span>
+                )}
               </span>
             );
             return (

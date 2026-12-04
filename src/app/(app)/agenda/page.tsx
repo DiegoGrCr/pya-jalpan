@@ -122,7 +122,7 @@ export default function Agenda() {
         const ids = es.flatMap((e) => [e.creado_por, e.actualizado_por]).filter((x): x is string => !!x);
         if (ids.length) setNombres(await nombresUsuarios(ids));
       } else setNotas({});
-    } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setCargando(false); }
+    } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setCargando(false); window.dispatchEvent(new Event("agenda:cambio")); }
   }, [rango.d, rango.h, verTodos, sucursal]);
   useEffect(() => { cargar(); }, [cargar]);
 
