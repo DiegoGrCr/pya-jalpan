@@ -19,6 +19,7 @@ interface Grupo { texto: string; icono: IconoMenu; href?: string; items?: Item[]
 export const MENU: Grupo[] = [
   { texto: "Inicio", icono: "inicio", href: "/" },
   { texto: "Agenda", icono: "agenda", href: "/agenda" },
+  { texto: "Chat", icono: "chat", href: "/chat" },
   { texto: "Compras", icono: "compras", items: [
     { texto: "Productos", href: "/compras/productos" },
     { texto: "Proveedores", href: "/compras/proveedores" },
@@ -123,6 +124,22 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     return () => { vivo = false; clearInterval(h); window.removeEventListener("agenda:cambio", revisar); };
   }, [path]);
   const pendientesAgenda = avisos.porProgramar + avisos.atrasados;
+
+  // Chat (0069): mensajes sin leer; al instante con cada mensaje nuevo
+  const [noLeidosChat, setNoLeidosChat] = useState(0);
+  useEffect(() => {
+    let vivo = true;
+    const sb = supabase();
+    const revisar = async () => {
+      const { data, error } = await sb.rpc("chat_no_leidos");
+      if (!error && vivo) setNoLeidosChat(((data ?? []) as { no_leidos: number }[]).reduce((a, x) => a + Number(x.no_leidos), 0));
+    };
+    revisar();
+    const ch = sb.channel("aviso-chat").on("postgres_changes", { event: "INSERT", schema: "public", table: "mensajes" }, () => revisar()).subscribe();
+    window.addEventListener("chat:cambio", revisar);
+    const h = setInterval(revisar, 120_000);
+    return () => { vivo = false; sb.removeChannel(ch); window.removeEventListener("chat:cambio", revisar); clearInterval(h); };
+  }, []);
   const textoAvisoAgenda = [avisos.porProgramar && `${avisos.porProgramar} por programar`, avisos.atrasados && `${avisos.atrasados} atrasado${avisos.atrasados === 1 ? "" : "s"}`,
     avisos.hoy && `${avisos.hoy} para hoy`].filter(Boolean).join(" · ");
 
@@ -158,7 +175,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex flex-col">
       <header className="h-12 flex items-center gap-3 px-3 text-white" style={{ background: "var(--barra)" }}>
         <button className="sm:hidden text-xl relative" onClick={() => setMenuMovil((v) => !v)} aria-label={pendientesAgenda > 0 ? `Menú (Agenda: ${textoAvisoAgenda})` : "Menú"}>☰
-          {pendientesAgenda > 0 && <span className="absolute -top-1 -right-2 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-4 text-center">{pendientesAgenda}</span>}</button>
+          {pendientesAgenda + noLeidosChat > 0 && <span className="absolute -top-1 -right-2 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-4 text-center">{pendientesAgenda + noLeidosChat}</span>}</button>
         <Link href="/" className="font-semibold tracking-wide flex items-center gap-2">
           <img src="/logo-cubo.svg" alt="" width={22} height={24} className="shrink-0" />{NOMBRE_SISTEMA}</Link>
         <span className="flex-1 truncate text-lg">{usuario}</span>
@@ -185,6 +202,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <span className="flex items-center gap-3 px-4 py-2.5">
                 <span className="w-5 flex justify-center opacity-90 shrink-0"><IconoDeMenu nombre={g.icono} /></span>
                 <span className="flex-1">{g.texto}</span>
+                {g.href === "/chat" && noLeidosChat > 0 && (
+                  <span title={`${noLeidosChat} mensaje${noLeidosChat === 1 ? "" : "s"} sin leer`}
+                    className="min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold grid place-items-center bg-red-500 text-white">{noLeidosChat}</span>
+                )}
                 {g.href === "/agenda" && (pendientesAgenda > 0 || avisos.hoy > 0) && (
                   <span title={textoAvisoAgenda} aria-label={`Agenda: ${textoAvisoAgenda}`}
                     className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold grid place-items-center ${pendientesAgenda > 0 ? "bg-red-500 text-white" : "bg-white/20 text-white"}`}>

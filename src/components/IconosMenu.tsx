@@ -5,13 +5,15 @@
 const base = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8,
   strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
 
-export type IconoMenu = "inicio" | "agenda" | "compras" | "inventarios" | "ventas" | "finanzas" | "creditos" | "reportes" | "configuracion";
+export type IconoMenu = "inicio" | "agenda" | "chat" | "compras" | "inventarios" | "ventas" | "finanzas" | "creditos" | "reportes" | "configuracion";
 
 const DIBUJOS: Record<IconoMenu, React.ReactNode> = {
   // Casa
   inicio: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h5v-6h4v6h5V9.5" /></>,
   // Calendario
   agenda: <><rect x="3" y="4.5" width="18" height="16" rx="2" /><path d="M3 9.5h18M8 2.5v4M16 2.5v4" /><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2" /></>,
+  // Globo de conversación
+  chat: <><path d="M20 11.5a7.5 7.5 0 0 1-11.2 6.5L4 19.5l1.4-4.3A7.5 7.5 0 1 1 20 11.5Z" /><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01" strokeWidth="2.6" /></>,
   // Carrito de compras
   compras: <><path d="M2.5 3.5h2.2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1l1.8-7.3H6" /><circle cx="9.5" cy="20" r="1.4" /><circle cx="17" cy="20" r="1.4" /></>,
   // Caja de inventario
