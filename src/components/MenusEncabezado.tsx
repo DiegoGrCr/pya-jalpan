@@ -65,7 +65,7 @@ export function MenuNuevo({ rol }: { rol: Rol | null }) {
 export function MenuCuenta({ nombre, rol, onSalir }: { nombre: string; rol: Rol | null; onSalir: () => void }) {
   const [abierto, setAbierto] = useState(false);
   const [datos, setDatos] = useState<{ id: string; acceso: string; sucursales: string; tema: string } | null>(null);
-  const [cambio, setCambio] = useState<{ nueva: string; repetir: string } | null>(null);
+  const [cambio, setCambio] = useState<{ actual: string; nueva: string; repetir: string } | null>(null);
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const ref = useCerrarFuera(abierto, () => { setAbierto(false); setCambio(null); setMsg(null); });
@@ -91,10 +91,21 @@ export function MenuCuenta({ nombre, rol, onSalir }: { nombre: string; rol: Rol 
 
   const guardarContrasena = async () => {
     if (!cambio) return;
+    if (!cambio.actual) { setMsg({ tipo: "error", texto: "Escribe tu contraseña actual." }); return; }
     if (cambio.nueva.length < 8) { setMsg({ tipo: "error", texto: "La contraseña debe tener al menos 8 caracteres." }); return; }
     if (cambio.nueva !== cambio.repetir) { setMsg({ tipo: "error", texto: "Las dos contraseñas no coinciden." }); return; }
+    if (cambio.nueva === cambio.actual) { setMsg({ tipo: "error", texto: "La nueva contraseña debe ser distinta a la actual." }); return; }
     setTrabajando(true); setMsg(null);
-    const { error } = await supabase().auth.updateUser({ password: cambio.nueva });
+    const sb = supabase();
+    // Confirmar que quien está frente a la pantalla conoce la contraseña actual
+    const { data: { user } } = await sb.auth.getUser();
+    const comprobacion = user?.email ? await sb.auth.signInWithPassword({ email: user.email, password: cambio.actual }) : { error: new Error("sin correo") };
+    if (comprobacion.error) {
+      setTrabajando(false);
+      setMsg({ tipo: "error", texto: "La contraseña actual no es correcta." });
+      return;
+    }
+    const { error } = await sb.auth.updateUser({ password: cambio.nueva });
     setTrabajando(false);
     if (error) setMsg({ tipo: "error", texto: /different|same/i.test(error.message) ? "La nueva contraseña debe ser distinta a la actual." : error.message });
     else { setCambio(null); setMsg({ tipo: "ok", texto: "Contraseña cambiada." }); }
@@ -128,8 +139,11 @@ export function MenuCuenta({ nombre, rol, onSalir }: { nombre: string; rol: Rol 
 
           {cambio ? (
             <div className="px-3 py-2 flex flex-col gap-2">
+              <label className="text-xs">Contraseña actual
+                <input className="campo w-full" type="password" autoComplete="current-password" autoFocus value={cambio.actual}
+                  onChange={(e) => setCambio({ ...cambio, actual: e.target.value })} /></label>
               <label className="text-xs">Nueva contraseña (mínimo 8)
-                <input className="campo w-full" type="password" autoComplete="new-password" autoFocus value={cambio.nueva}
+                <input className="campo w-full" type="password" autoComplete="new-password" value={cambio.nueva}
                   onChange={(e) => setCambio({ ...cambio, nueva: e.target.value })} /></label>
               <label className="text-xs">Repítela
                 <input className="campo w-full" type="password" autoComplete="new-password" value={cambio.repetir}
@@ -140,7 +154,7 @@ export function MenuCuenta({ nombre, rol, onSalir }: { nombre: string; rol: Rol 
               </div>
             </div>
           ) : (
-            <button className={opcion} onClick={() => { setCambio({ nueva: "", repetir: "" }); setMsg(null); }}>Cambiar mi contraseña</button>
+            <button className={opcion} onClick={() => { setCambio({ actual: "", nueva: "", repetir: "" }); setMsg(null); }}>Cambiar mi contraseña</button>
           )}
 
           <div className="px-3 py-2 flex items-center gap-2">
