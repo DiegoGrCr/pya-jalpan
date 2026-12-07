@@ -34,9 +34,11 @@ export default function EditarProducto({ params }: { params: Promise<{ id: strin
         const libres = await sb.from("productos").select("nombre_libre, precio_libre").eq("id", id).maybeSingle();
         const lib = (libres.error ? null : libres.data) as { nombre_libre: boolean; precio_libre: boolean } | null;
         // Bulto que también se vende por kilo (0071): consulta aparte por si falta la migración
-        const kgq = await sb.from("productos").select("kg_por_bulto").eq("id", id).maybeSingle();
-        const kg = kgq.error ? null : (kgq.data as { kg_por_bulto: string | null } | null)?.kg_por_bulto ?? null;
-        const bulto = p.unidades_venta.find((u) => u.nombre === "BULTO" && !u.es_base);
+        let kgq = await sb.from("productos").select("kg_por_bulto, empaque").eq("id", id).maybeSingle();
+        if (kgq.error) kgq = await sb.from("productos").select("kg_por_bulto").eq("id", id).maybeSingle();   // sin 0072
+        const kd = kgq.error ? null : kgq.data as { kg_por_bulto: string | null; empaque?: string | null } | null;
+        const kg = kd?.kg_por_bulto ?? null, envase = kd?.empaque || "BULTO";
+        const bulto = p.unidades_venta.find((u) => u.nombre === envase && !u.es_base);
         const caja = p.unidades_venta.find((u) => u.nombre === "CAJA" && !u.es_base);
         const base = p.unidades_venta.find((u) => u.es_base);
         setDatos({
@@ -46,7 +48,7 @@ export default function EditarProducto({ params }: { params: Promise<{ id: strin
           precio_m2: p.precio_m2 ?? "", codigo_barras: p.codigo_barras ?? "", comentarios: p.comentarios ?? "", activo: p.activo,
           tipo: p.tipo, imagen_url: p.imagen_url, nombre_libre: !!lib?.nombre_libre, precio_libre: !!lib?.precio_libre,
           precio: p.presentacion === "unidad" ? precio(base) : "",
-          ...(kg && p.presentacion === "unidad" ? { unidad: "BULTO", kg_por_bulto: String(Number(kg)), precio_bulto: precio(bulto) } : {}),
+          ...(kg && p.presentacion === "unidad" ? { unidad: envase, kg_por_bulto: String(Number(kg)), precio_bulto: precio(bulto) } : {}),
           // Si el precio guardado no coincide con el calculado desde m² (sin redondeo), se escribió a mano
           ...(() => {
             if (p.presentacion !== "piso" || !p.precio_m2 || !p.m2_por_caja || !p.piezas_por_caja) return { precio_caja: "", precio_pieza: "" };

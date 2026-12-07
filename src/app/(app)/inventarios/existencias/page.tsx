@@ -17,6 +17,8 @@ interface Fila {
   costo: string; total: string; apartado: string; por_almacen: { almacen_id: string; cantidad: number; apartado: number }[]; total_filas: number;
   /** 0071: se vende por bulto y por kilo; el inventario está en kilos */
   kg_por_bulto?: number | null;
+  /** 0072: envase (BULTO, BOTE, CAJA…) */
+  empaque?: string | null;
 }
 interface Opcion { id: string; nombre: string }
 interface Almacen extends Opcion { sucursal: string; activo: boolean }
@@ -25,10 +27,11 @@ const POR_PAGINA = 50;
 const n = (x: string | number | null | undefined) => Number(x ?? 0);
 
 /** "12 cj + 3 pz" para pisos; "12 bultos + 7.5 kg" para lo que se vende por kilo (0071); "25 BULTO" para lo demás */
-function cantidadTxt(f: Pick<Fila, "piezas_por_caja" | "unidad_base" | "presentacion" | "kg_por_bulto">, cant: number): string {
+function cantidadTxt(f: Pick<Fila, "piezas_por_caja" | "unidad_base" | "presentacion" | "kg_por_bulto" | "empaque">, cant: number): string {
   if (f.kg_por_bulto) {
     const neg = cant < 0, a = Math.abs(cant), bu = Math.trunc(a / f.kg_por_bulto + 1e-9), kg = Math.round((a - bu * f.kg_por_bulto) * 1000) / 1000;
-    return `${neg ? "−" : ""}${fmtCantidad(bu, 0)} bulto${bu === 1 ? "" : "s"}${kg ? ` + ${fmtCantidad(kg, 3)} kg` : ""}`;
+    const env = (f.empaque || "BULTO").toLowerCase();
+    return `${neg ? "−" : ""}${fmtCantidad(bu, 0)} ${env}${bu === 1 ? "" : "s"}${kg ? ` + ${fmtCantidad(kg, 3)} kg` : ""}`;
   }
   if (f.presentacion === "piso" && f.piezas_por_caja) {
     const neg = cant < 0, a = Math.abs(cant), cj = Math.trunc(a / f.piezas_por_caja), pz = a - cj * f.piezas_por_caja;
@@ -76,10 +79,11 @@ export default function Existencias() {
     // Bultos que también se venden por kilo (0071): kilos por bulto, consulta aparte por si falta la migración
     const ids = filas.filter((x) => x.unidad_base === "KG").map((x) => x.producto_id);
     if (ids.length) {
-      const kq = await supabase().from("productos").select("id, kg_por_bulto").in("id", ids).not("kg_por_bulto", "is", null);
+      let kq = await supabase().from("productos").select("id, kg_por_bulto, empaque").in("id", ids).not("kg_por_bulto", "is", null);
+      if (kq.error) kq = await supabase().from("productos").select("id, kg_por_bulto").in("id", ids).not("kg_por_bulto", "is", null);   // sin 0072
       if (!kq.error) {
-        const kg = new Map(((kq.data ?? []) as { id: string; kg_por_bulto: string }[]).map((x) => [x.id, Number(x.kg_por_bulto)]));
-        for (const x of filas) x.kg_por_bulto = kg.get(x.producto_id) ?? null;
+        const kg = new Map(((kq.data ?? []) as { id: string; kg_por_bulto: string; empaque?: string | null }[]).map((x) => [x.id, x]));
+        for (const x of filas) { const k = kg.get(x.producto_id); x.kg_por_bulto = k ? Number(k.kg_por_bulto) : null; x.empaque = k?.empaque ?? null; }
       }
     }
     return filas;

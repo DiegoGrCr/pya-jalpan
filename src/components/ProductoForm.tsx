@@ -6,7 +6,7 @@ import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { mxnPrecio } from "@/lib/unidades";
 import { comprimirFoto, quitarFotoProducto, subirFotoProducto } from "@/lib/fotoProducto";
-import { PRODUCTO_VACIO, ProductoForm as Datos, UNIDADES, aPayload, areaFormato, prefijoSku, preciosPiso, validar } from "@/lib/productos";
+import { PRODUCTO_VACIO, ProductoForm as Datos, UNIDADES, aPayload, esEnvaseKilo, areaFormato, prefijoSku, preciosPiso, validar } from "@/lib/productos";
 
 export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; esNuevo: boolean }) {
   const router = useRouter();
@@ -61,9 +61,10 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
   const set = <K extends keyof Datos>(k: K, v: Datos[K]) => setF((x) => ({ ...x, [k]: v }));
   const calc = preciosPiso(f.m2_por_caja, f.piezas_por_caja, f.precio_m2);
   // Bulto que también se vende por kilo (0071)
-  const [kilo, setKilo] = useState(() => f.presentacion === "unidad" && f.unidad === "BULTO" && f.kg_por_bulto !== "");
-  const conKilo = kilo && f.presentacion === "unidad" && f.unidad === "BULTO";
-  const errores = [...validar(f), ...(conKilo && !f.kg_por_bulto.trim() ? ["Kilos por bulto: escribe cuántos kilos trae el bulto."] : [])];
+  const [kilo, setKilo] = useState(() => f.presentacion === "unidad" && esEnvaseKilo(f.unidad) && f.kg_por_bulto !== "");
+  const conKilo = kilo && f.presentacion === "unidad" && esEnvaseKilo(f.unidad);
+  const envase = f.unidad.toLowerCase();
+  const errores = [...validar(f), ...(conKilo && !f.kg_por_bulto.trim() ? [`Kilos por ${envase}: escribe cuántos kilos trae.`] : [])];
 
   const guardar = async (otro: boolean) => {
     setIntento(true); setMsg(null);
@@ -252,22 +253,22 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
         ) : (
           <>
             <div className="barra-seccion">Precio</div>
-            {f.unidad === "BULTO" && f.tipo !== "servicio" && (
+            {esEnvaseKilo(f.unidad) && f.tipo !== "servicio" && (
               <label className="text-sm"><input type="checkbox" checked={kilo} onChange={(e) => {
                 const on = e.target.checked; setKilo(on);
                 // El precio capturado pasa al bulto (y de regreso al quitarlo)
                 setF((x) => on ? { ...x, precio_bulto: x.precio_bulto || x.precio, precio: "" }
                                : { ...x, precio: x.precio_bulto || x.precio, precio_bulto: "", kg_por_bulto: "" });
-              }} /> También se vende por kilo (adhesivos, boquillas)</label>
+              }} /> El {envase} también se vende por kilo (adhesivos, boquillas)</label>
             )}
             {conKilo ? (
               <>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {campo("kg_por_bulto", "Kilos por bulto *", { inputMode: "decimal", placeholder: "Ej. 20" })}
-                  {campo("precio_bulto", "Precio del bulto (sin IVA)", { inputMode: "decimal" })}
+                  {campo("kg_por_bulto", `Kilos por ${envase} *`, { inputMode: "decimal", placeholder: "Ej. 5" })}
+                  {campo("precio_bulto", `Precio del ${envase} (sin IVA)`, { inputMode: "decimal" })}
                   {campo("precio", "Precio por kilo (sin IVA)", { inputMode: "decimal" })}
                 </div>
-                <p className="text-xs text-[var(--tenue)]">La existencia se lleva en kilos: se vende por bulto o por kilo y se ve como «bultos + kilos sueltos».</p>
+                <p className="text-xs text-[var(--tenue)]">La existencia se lleva en kilos: se vende por {envase} o por kilo y se ve como «{envase}s + kilos sueltos».</p>
               </>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -300,8 +301,8 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
               ) : (
                 conKilo ? (
                   <>
-                    <label className="text-sm">Bultos<input className="campo" inputMode="numeric" value={ex.cantidad} onChange={(e) => setEx({ ...ex, cantidad: e.target.value })} /></label>
-                    <label className="text-sm">Kilos sueltos (bulto abierto)<input className="campo" inputMode="decimal" value={ex.kgSueltos} onChange={(e) => setEx({ ...ex, kgSueltos: e.target.value })} /></label>
+                    <label className="text-sm capitalize">{envase}s<input className="campo" inputMode="numeric" value={ex.cantidad} onChange={(e) => setEx({ ...ex, cantidad: e.target.value })} /></label>
+                    <label className="text-sm">Kilos sueltos ({envase} abierto)<input className="campo" inputMode="decimal" value={ex.kgSueltos} onChange={(e) => setEx({ ...ex, kgSueltos: e.target.value })} /></label>
                   </>
                 ) : (
                   <label className="text-sm">Cantidad ({f.unidad})<input className="campo" inputMode="decimal" value={ex.cantidad} onChange={(e) => setEx({ ...ex, cantidad: e.target.value })} /></label>
