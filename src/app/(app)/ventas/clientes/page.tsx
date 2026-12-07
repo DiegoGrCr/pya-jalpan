@@ -53,6 +53,12 @@ export default function Clientes() {
   }, [texto, filtro, pagina]);
   useEffect(() => { const h = setTimeout(cargar, 250); return () => clearTimeout(h); }, [cargar]);
   useEffect(() => { setPagina(0); }, [texto, filtro]);
+  // Desde el menú ＋ «Cliente» (?nuevo=1): abre el alta
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).get("nuevo")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    setNuevo({ nombre: "", rfc: "", telefono: "", correo: "" });
+  }, []);
 
   const crear = async () => {
     if (!nuevo) return;

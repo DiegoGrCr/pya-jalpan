@@ -170,6 +170,12 @@ export default function CorteCaja() {
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); }
   }, [sucursal, fechas]);
   useEffect(() => { cargar(); }, [cargar]);
+  // Desde el menú ＋ «Gasto» (?gasto=1): abre la captura del gasto en cuanto carga el corte
+  useEffect(() => {
+    if (!r || !new URLSearchParams(window.location.search).get("gasto")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    nuevoMov("gasto");
+  }, [r]);
   useEffect(() => { if (msg?.tipo !== "ok") return; const t = setTimeout(() => setMsg(null), 4000); return () => clearTimeout(t); }, [msg]);
 
   const diferencia = useMemo(() => (r && contado !== "" ? Number(contado) - Number(r.efectivo_esperado) : null), [r, contado]);

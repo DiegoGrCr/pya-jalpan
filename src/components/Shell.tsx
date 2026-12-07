@@ -11,6 +11,8 @@ import { aplicarTema } from "@/lib/temas";
 import { supabase } from "@/lib/supabase/client";
 import { NOMBRE_SISTEMA } from "@/lib/marca";
 import IconoDeMenu, { type IconoMenu } from "@/components/IconosMenu";
+import { MenuCuenta, MenuNuevo } from "@/components/MenusEncabezado";
+import type { Rol } from "@/lib/usuarios";
 import { LATIDO_MS, dejarSesion, latirSesion, salirLocal } from "@/lib/sesion";
 
 interface Item { texto: string; href: string }
@@ -83,6 +85,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [usuario, setUsuario] = useState<string>("");
   // Contabilidad / Facturación: solo consulta (0053), sin opciones para vender
   const [soloConsulta, setSoloConsulta] = useState(false);
+  const [rol, setRol] = useState<Rol | null>(null);
   const [abierto, setAbierto] = useState<string | null>(() => rutaDe(path)[0] ?? null);
   const [menuMovil, setMenuMovil] = useState(false);
 
@@ -94,6 +97,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       const { data } = await sb.from("perfiles").select("nombre, rol").eq("user_id", user.id).maybeSingle();
       setUsuario(data?.nombre ?? user.email ?? "");
       setSoloConsulta(data?.rol === "facturacion");
+      setRol((data?.rol ?? null) as Rol | null);
       // Color de interfaz del usuario (0036); si falta la migración se queda el normal
       const tema = await sb.from("perfiles").select("tema").eq("user_id", user.id).maybeSingle();
       if (!tema.error) aplicarTema((tema.data as { tema: string | null } | null)?.tema);
@@ -169,7 +173,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const salir = async () => { await dejarSesion(); await salirLocal(); router.replace("/login"); router.refresh(); };
   const ruta = rutaDe(path);
-  const iniciales = usuario.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -181,11 +184,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <span className="flex-1 truncate text-lg">{usuario}</span>
         {soloConsulta
           ? <span className="text-xs px-2 py-0.5 rounded bg-white/20" title="Tu usuario puede ver todo, pero no vender ni modificar">Solo consulta</span>
-          : <Link href="/ventas/capturar" title="Capturar venta" className="text-xl">＋</Link>}
-        <button onClick={salir} title="Cerrar sesión"
-          className="w-8 h-8 rounded-full grid place-items-center text-sm font-semibold" style={{ background: "var(--acento)" }}>
-          {iniciales || "?"}
-        </button>
+          : <MenuNuevo rol={rol} />}
+        <MenuCuenta nombre={usuario} rol={rol} onSalir={salir} />
       </header>
       <div className="h-8 flex items-center px-4 text-sm text-white" style={{ background: "var(--acento)" }}>
         {ruta.length ? ruta.map((r, i) => <span key={i}>{i > 0 && " › "}{r}</span>) : "Inicio"}
