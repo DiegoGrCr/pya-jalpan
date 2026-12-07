@@ -23,6 +23,7 @@ export default function Usuarios() {
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [propietario, setPropietario] = useState(false);
   const [yo, setYo] = useState<string | null>(null);
+  const [yoCorreo, setYoCorreo] = useState<string | null>(null);
   const [form, setForm] = useState(vacio);
   const [editando, setEditando] = useState<string | null>(null);
   const [edicion, setEdicion] = useState<{ nombre: string; rol: Rol; sucursales: string[] }>({ nombre: "", rol: "cajero", sucursales: [] });
@@ -61,6 +62,7 @@ export default function Usuarios() {
       setAdmin(a.data === true);
       setPropietario(prop.data === true);
       setYo(sesion.data.user?.id ?? null);
+      setYoCorreo(sesion.data.user?.email ?? null);
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); }
   }, []);
   useEffect(() => { cargar(); }, [cargar]);
@@ -170,7 +172,7 @@ export default function Usuarios() {
               const editable = propietario || (u.rol !== "administrador" && !u.propietario);
               if (editando === u.user_id) return (
                 <tr key={u.user_id} className="border-t border-[var(--borde)] align-top">
-                  <td className="py-2">{u.usuario ?? <span className="text-[var(--tenue)]">(correo)</span>}</td>
+                  <td className="py-2">{u.usuario ?? (u.user_id === yo && yoCorreo ? yoCorreo : <span className="text-[var(--tenue)]">(correo)</span>)}</td>
                   <td className="py-1"><input className="campo" value={edicion.nombre} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} /></td>
                   <td className="py-1">
                     <select className="campo" value={edicion.rol} disabled={esYo} onChange={(e) => setEdicion({ ...edicion, rol: e.target.value as Rol })}>
@@ -188,7 +190,7 @@ export default function Usuarios() {
               );
               return (
                 <tr key={u.user_id} className="border-t border-[var(--borde)] align-top" style={u.activo ? undefined : { opacity: 0.55 }}>
-                  <td className="py-2">{u.usuario ?? <span className="text-[var(--tenue)]">(correo)</span>}</td>
+                  <td className="py-2">{u.usuario ?? (u.user_id === yo && yoCorreo ? yoCorreo : <span className="text-[var(--tenue)]">(correo)</span>)}</td>
                   <td className="py-2">{u.nombre}{u.propietario && <span className="text-xs text-[var(--tenue)]"> (propietario)</span>}{esYo && <span className="text-xs text-[var(--tenue)]"> (tú)</span>}</td>
                   <td className="py-2">{ROLES[u.rol] ?? u.rol}</td>
                   <td className="py-2">{u.rol === "administrador" && !sus.length ? "Todas" : sus.map(nombreSuc).join(", ") || "—"}</td>
