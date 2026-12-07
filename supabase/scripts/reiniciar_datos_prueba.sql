@@ -2,7 +2,7 @@
 -- REINICIAR DATOS DE PRUEBA  ·  ¡BORRA INFORMACIÓN Y NO SE PUEDE DESHACER!
 -- No es una migración: se ejecuta a mano, una sola vez, en el SQL Editor de Supabase.
 --
--- BORRA: ventas, pagos, devoluciones, cotizaciones, apartados, envíos agendados, entregas, entradas, traspasos,
+-- BORRA: ventas, pagos, devoluciones, cotizaciones, apartados, envíos agendados, mensajes del chat, entregas, entradas, traspasos,
 --        ajustes, existencias y kardex, cortes de caja, retiros y gastos, movimientos de saldo
 --        a favor, bitácora (historial), TODOS los productos (con sus precios y unidades; se vuelven a crear
 --        los conceptos genéricos CVG y FLETE) y
@@ -20,6 +20,7 @@ begin;
 do $$ begin
   execute 'truncate table '
     || case when to_regclass('public.envios') is not null then 'public.envio_ventas, public.envios, ' else '' end
+    || case when to_regclass('public.mensajes') is not null then 'public.chat_lecturas, public.mensajes, ' else '' end
     || 'public.venta_pagos, public.venta_devoluciones, public.devoluciones_producto, public.venta_partidas, public.ventas,
         public.cotizacion_partidas, public.cotizaciones,
         public.apartado_pagos, public.apartado_partidas, public.apartados,
