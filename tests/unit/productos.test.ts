@@ -12,7 +12,8 @@ describe("Plantilla de productos", () => {
     expect(h.nombre).toBe("Productos");
     expect(h.filas).toHaveLength(4);
     expect(h.filas[0]).toMatchObject({ errores: [], datos: { presentacion: "piso", piezas_por_caja: "4", m2_por_caja: "1.44", precio_m2: "289", cajas: "10", piezas_sueltas: "2", formato: "60x60" } });
-    expect(h.filas[2].datos).toMatchObject({ presentacion: "unidad", unidad: "BULTO", precio: "199", cantidad: "20" });
+    // Adhesivo por bulto y por kilo (0071): PRECIO = bulto, PRECIO KG = kilo
+    expect(h.filas[2].datos).toMatchObject({ presentacion: "unidad", unidad: "BULTO", kg_por_bulto: "20", precio_bulto: "199", precio: "12", cantidad: "20", kg_sueltos: "7.5" });
   });
 
   it("lee el formato de la hoja actual: encabezados propios, celdas combinadas y precios con $", async () => {

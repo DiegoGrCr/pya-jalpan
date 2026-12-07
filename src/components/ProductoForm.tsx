@@ -18,7 +18,7 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
   const [guardando, setGuardando] = useState(false);
   const [intento, setIntento] = useState(false);
   const [almacenes, setAlmacenes] = useState<{ id: string; nombre: string; suc: string }[]>([]);
-  const [ex, setEx] = useState({ almacen: "", cajas: "", sueltas: "", cantidad: "" });
+  const [ex, setEx] = useState({ almacen: "", cajas: "", sueltas: "", cantidad: "", kgSueltos: "" });
   // Foto: en un producto nuevo se sube al guardarlo; en uno existente, al elegirla
   const [foto, setFoto] = useState<{ blob: Blob; vista: string } | null>(null);
   const [subiendo, setSubiendo] = useState(false);
@@ -60,7 +60,10 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
 
   const set = <K extends keyof Datos>(k: K, v: Datos[K]) => setF((x) => ({ ...x, [k]: v }));
   const calc = preciosPiso(f.m2_por_caja, f.piezas_por_caja, f.precio_m2);
-  const errores = validar(f);
+  // Bulto que también se vende por kilo (0071)
+  const [kilo, setKilo] = useState(() => f.presentacion === "unidad" && f.unidad === "BULTO" && f.kg_por_bulto !== "");
+  const conKilo = kilo && f.presentacion === "unidad" && f.unidad === "BULTO";
+  const errores = [...validar(f), ...(conKilo && !f.kg_por_bulto.trim() ? ["Kilos por bulto: escribe cuántos kilos trae el bulto."] : [])];
 
   const guardar = async (otro: boolean) => {
     setIntento(true); setMsg(null);
@@ -68,13 +71,14 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
     setGuardando(true);
     try {
       const p = aPayload(manualCaja ? f : { ...f, precio_caja: "", precio_pieza: "" });
-      const conExistencia = esNuevo && [ex.cajas, ex.sueltas, ex.cantidad].some((v) => Number(v) > 0);
+      const conExistencia = esNuevo && [ex.cajas, ex.sueltas, ex.cantidad, conKilo ? ex.kgSueltos : ""].some((v) => Number(v) > 0);
       if (conExistencia && !ex.almacen) throw new Error("Elige el almacén de la existencia inicial.");
       let data: { sku: string; producto_id?: string };
       if (conExistencia) {
         // Producto + existencia inicial en una sola operación (todo o nada)
         const r = await supabase().rpc("importar_productos", { p: { idempotency_key: crypto.randomUUID(), almacen_id: ex.almacen,
-          filas: [{ fila: 1, ...p, cajas: ex.cajas || null, piezas_sueltas: ex.sueltas || null, cantidad: ex.cantidad || null }] } });
+          filas: [{ fila: 1, ...p, cajas: ex.cajas || null, piezas_sueltas: ex.sueltas || null, cantidad: ex.cantidad || null,
+            kg_sueltos: conKilo ? ex.kgSueltos || null : null }] } });
         if (r.error) throw r.error;
         data = { sku: r.data.productos?.[0]?.sku ?? "", producto_id: r.data.productos?.[0]?.producto_id };
       } else {
@@ -93,11 +97,12 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
           setGuardando(false); return;
         }
       }
-      setEx((e) => ({ ...e, cajas: "", sueltas: "", cantidad: "" }));
+      setEx((e) => ({ ...e, cajas: "", sueltas: "", cantidad: "", kgSueltos: "" }));
       if (otro) {
         // Siguiente producto con la misma marca, categoría, formato y tipo
         setF({ ...PRODUCTO_VACIO, marca: f.marca, categoria: f.categoria, formato: f.formato, presentacion: f.presentacion,
-          unidad: f.unidad, piezas_por_caja: f.piezas_por_caja, m2_por_caja: f.m2_por_caja, precio_m2: f.precio_m2 });
+          unidad: f.unidad, piezas_por_caja: f.piezas_por_caja, m2_por_caja: f.m2_por_caja, precio_m2: f.precio_m2,
+          kg_por_bulto: conKilo ? f.kg_por_bulto : "" });
         setIntento(false);
         setMsg({ tipo: "ok", texto: `Producto ${data.sku} guardado. Captura el siguiente.` });
         if (f.marca && !marcas.includes(f.marca)) setMarcas((m) => [...m, f.marca].sort());
@@ -150,8 +155,9 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-4 flex flex-col gap-4">
         <div className="flex flex-wrap gap-4 text-sm">
           <span className="font-semibold">Tipo:</span>
-          <label><input type="radio" disabled={!esNuevo} checked={f.presentacion === "piso"} onChange={() => set("presentacion", "piso")} /> Piso / azulejo (por caja y pieza, precio por m²)</label>
-          <label><input type="radio" disabled={!esNuevo} checked={f.presentacion === "unidad"} onChange={() => set("presentacion", "unidad")} /> Otro producto (adhesivo, valvulería, etc.)</label>
+          <label><input type="radio" checked={f.presentacion === "piso"} onChange={() => set("presentacion", "piso")} /> Piso / azulejo (por caja y pieza, precio por m²)</label>
+          <label><input type="radio" checked={f.presentacion === "unidad"} onChange={() => set("presentacion", "unidad")} /> Otro producto (adhesivo, valvulería, etc.)</label>
+          {!esNuevo && <span className="text-xs text-[var(--tenue)] w-full">El tipo y la unidad solo se pueden cambiar mientras el producto no tenga ventas, cotizaciones, apartados ni movimientos de inventario.</span>}
         </div>
 
         <div className="flex items-center gap-4 text-sm">
@@ -202,7 +208,7 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
           )}
           {f.presentacion === "unidad" && (
             <label className="text-sm">Unidad de venta
-              <select className="campo" value={f.unidad} disabled={!esNuevo} onChange={(e) => set("unidad", e.target.value)}>
+              <select className="campo" value={f.unidad} onChange={(e) => set("unidad", e.target.value)}>
                 {UNIDADES.map((u) => <option key={u} value={u}>{u}</option>)}
                 {!UNIDADES.includes(f.unidad as never) && <option value={f.unidad}>{f.unidad}</option>}
               </select>
@@ -246,9 +252,28 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
         ) : (
           <>
             <div className="barra-seccion">Precio</div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {campo("precio", `Precio por ${f.unidad} (sin IVA)`, { inputMode: "decimal" })}
-            </div>
+            {f.unidad === "BULTO" && f.tipo !== "servicio" && (
+              <label className="text-sm"><input type="checkbox" checked={kilo} onChange={(e) => {
+                const on = e.target.checked; setKilo(on);
+                // El precio capturado pasa al bulto (y de regreso al quitarlo)
+                setF((x) => on ? { ...x, precio_bulto: x.precio_bulto || x.precio, precio: "" }
+                               : { ...x, precio: x.precio_bulto || x.precio, precio_bulto: "", kg_por_bulto: "" });
+              }} /> También se vende por kilo (adhesivos, boquillas)</label>
+            )}
+            {conKilo ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {campo("kg_por_bulto", "Kilos por bulto *", { inputMode: "decimal", placeholder: "Ej. 20" })}
+                  {campo("precio_bulto", "Precio del bulto (sin IVA)", { inputMode: "decimal" })}
+                  {campo("precio", "Precio por kilo (sin IVA)", { inputMode: "decimal" })}
+                </div>
+                <p className="text-xs text-[var(--tenue)]">La existencia se lleva en kilos: se vende por bulto o por kilo y se ve como «bultos + kilos sueltos».</p>
+              </>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {campo("precio", `Precio por ${f.unidad} (sin IVA)`, { inputMode: "decimal" })}
+              </div>
+            )}
           </>
         )}
 
@@ -273,7 +298,14 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
                   <label className="text-sm">Piezas sueltas<input className="campo" inputMode="numeric" value={ex.sueltas} onChange={(e) => setEx({ ...ex, sueltas: e.target.value })} /></label>
                 </>
               ) : (
-                <label className="text-sm">Cantidad ({f.unidad})<input className="campo" inputMode="decimal" value={ex.cantidad} onChange={(e) => setEx({ ...ex, cantidad: e.target.value })} /></label>
+                conKilo ? (
+                  <>
+                    <label className="text-sm">Bultos<input className="campo" inputMode="numeric" value={ex.cantidad} onChange={(e) => setEx({ ...ex, cantidad: e.target.value })} /></label>
+                    <label className="text-sm">Kilos sueltos (bulto abierto)<input className="campo" inputMode="decimal" value={ex.kgSueltos} onChange={(e) => setEx({ ...ex, kgSueltos: e.target.value })} /></label>
+                  </>
+                ) : (
+                  <label className="text-sm">Cantidad ({f.unidad})<input className="campo" inputMode="decimal" value={ex.cantidad} onChange={(e) => setEx({ ...ex, cantidad: e.target.value })} /></label>
+                )
               )}
             </div>
           </>

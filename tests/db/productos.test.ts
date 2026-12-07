@@ -40,13 +40,15 @@ describe("guardar_producto", () => {
     expect(u).toEqual([{ nombre: "CAJA", precio: "175.035000" }, { nombre: "PIEZA", precio: "25.005000" }, { nombre: "M2", precio: "116.690000" }]);
   });
 
-  it("edita precios y piezas; no permite cambiar la presentación", async () => {
+  it("edita precios y piezas; sin uso se puede cambiar la presentación (0071)", async () => {
     const r = await rpc(s.admin, "guardar_producto", piso({ nombre: "Piso Edición" }));
     await rpc(s.admin, "guardar_producto", piso({ id: r.producto_id, nombre: "Piso Edición", piezas_por_caja: 10, precio_m2: 300 }));
     const [c] = await q(`select u.factor::text, pr.precio::text from unidades_venta u join precios pr on pr.unidad_venta_id = u.id
                           where u.producto_id = $1 and u.nombre = 'CAJA'`, [r.producto_id]);
     expect(c).toEqual({ factor: "10.00000000", precio: "297.000000" });
-    await expect(rpc(s.admin, "guardar_producto", { id: r.producto_id, presentacion: "unidad", nombre: "X", precio: 1 })).rejects.toThrow(/presentación/);
+    await rpc(s.admin, "guardar_producto", { id: r.producto_id, presentacion: "unidad", nombre: "X", precio: 1 });
+    expect((await q(`select presentacion, unidad_base from productos where id = $1`, [r.producto_id]))[0]).toEqual({ presentacion: "unidad", unidad_base: "PIEZA" });
+    expect((await q(`select count(*)::int n from unidades_venta where producto_id = $1`, [r.producto_id]))[0].n).toBe(1);   // sin CAJA ni M2
   });
   it("valida SKU repetido y permisos", async () => {
     await rpc(s.admin, "guardar_producto", piso({ sku: "MI-SKU-1", nombre: "Con SKU" }));

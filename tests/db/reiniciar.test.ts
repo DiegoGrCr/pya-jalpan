@@ -17,7 +17,9 @@ describe("reiniciar datos de prueba", () => {
     await rpc(s.cajeroA, "cerrar_corte", { idempotency_key: key(), sucursal_id: s.sucA, efectivo_contado: Number(r.efectivo_esperado) });
     const antes = (await q(`select count(*)::int n from sucursales`))[0].n;
 
-    await pool.query(readFileSync("supabase/scripts/reiniciar_datos_prueba.sql", "utf8"));
+    // El script pide el correo del propietario en la línea v_correo
+    await pool.query(readFileSync("supabase/scripts/reiniciar_datos_prueba.sql", "utf8")
+      .replace(/v_correo text := '[^']*'/, `v_correo text := '${s.admin}@ejemplo.test'`));
 
     const [c] = await q(`select (select count(*) from ventas)::int ventas, (select count(*) from productos)::int productos,
       (select count(*) from movimientos)::int movimientos, (select count(*) from cortes_caja)::int cortes, (select count(*) from retiros_caja)::int retiros,

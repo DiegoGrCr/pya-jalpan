@@ -34,13 +34,20 @@ export interface ProductoForm {
   imagen_url?: string | null;
   nombre_libre?: boolean;
   precio_libre?: boolean;
+  /** 0071: bulto que también se vende por kilo (adhesivos, boquillas). «precio» = kilo; «precio_bulto» = bulto */
+  kg_por_bulto: string;
+  precio_bulto: string;
 }
 
 export const PRODUCTO_VACIO: ProductoForm = {
   sku: "", nombre: "", marca: "", categoria: "", formato: "", presentacion: "piso", unidad: "PIEZA",
   piezas_por_caja: "", m2_por_caja: "", precio_m2: "", precio_caja: "", precio_pieza: "", precio: "",
-  codigo_barras: "", comentarios: "", activo: true,
+  codigo_barras: "", comentarios: "", activo: true, kg_por_bulto: "", precio_bulto: "",
 };
+
+/** El bulto también se vende por kilo (solo productos por BULTO con kilos por bulto). */
+export const porKilo = (f: Pick<ProductoForm, "presentacion" | "unidad" | "kg_por_bulto">) =>
+  f.presentacion === "unidad" && f.unidad === "BULTO" && f.kg_por_bulto.trim() !== "";
 
 const num = (v: string | number | null | undefined): Decimal | null => {
   if (v === null || v === undefined) return null;
@@ -91,7 +98,9 @@ export function aPayload(f: ProductoForm): Record<string, unknown> {
   return f.presentacion === "piso"
     ? { ...base, piezas_por_caja: n(f.piezas_por_caja), m2_por_caja: n(f.m2_por_caja), precio_m2: n(f.precio_m2),
         precio_caja: n(f.precio_caja), precio_pieza: n(f.precio_pieza) }
-    : { ...base, unidad: f.unidad, precio: n(f.precio) };
+    : porKilo(f)
+      ? { ...base, unidad: "BULTO", kg_por_bulto: n(f.kg_por_bulto), precio: n(f.precio), precio_bulto: n(f.precio_bulto) }
+      : { ...base, unidad: f.unidad, precio: n(f.precio) };
 }
 
 /** Errores de captura (antes de enviar). */
@@ -102,6 +111,7 @@ export function validar(f: ProductoForm): string[] {
     if (!pz || pz.lte(0) || !pz.isInteger()) e.push("Piezas por caja: número entero mayor a 0.");
     if (!num(f.m2_por_caja)?.gt(0)) e.push("m² por caja: número mayor a 0.");
   }
+  if (porKilo(f) && !num(f.kg_por_bulto)?.gt(0)) e.push("Kilos por bulto: número mayor a 0.");
   // El precio es opcional: sin precio el producto se da de alta y no se puede vender hasta capturarlo
   return e;
 }
@@ -121,7 +131,10 @@ export const COLUMNAS = [
   { clave: "piezas_sueltas", titulo: "PIEZAS SUELTAS", ancho: 10, ayuda: "Pisos. Existencia inicial." },
   { clave: "unidad", titulo: "UNIDAD", ancho: 10, ayuda: "Otros productos: PIEZA, BULTO, KG, LITRO, ROLLO… (vacío = PIEZA)." },
   { clave: "cantidad", titulo: "CANTIDAD", ancho: 10, ayuda: "Otros productos. Existencia inicial." },
-  { clave: "precio", titulo: "PRECIO", ancho: 11, ayuda: "Pisos: precio por m². Otros: precio por unidad. Sin IVA. Si se deja vacío, el producto se carga sin precio." },
+  { clave: "precio", titulo: "PRECIO", ancho: 11, ayuda: "Pisos: precio por m². Otros: precio por unidad (con KG X BULTO: precio del bulto). Sin IVA. Si se deja vacío, el producto se carga sin precio." },
+  { clave: "kg_por_bulto", titulo: "KG X BULTO", ancho: 10, ayuda: "Adhesivos y boquillas que también se venden por kilo: kilos que trae el bulto (UNIDAD = BULTO). CANTIDAD = bultos." },
+  { clave: "precio_kg", titulo: "PRECIO KG", ancho: 10, ayuda: "Con KG X BULTO: precio del kilo suelto, sin IVA." },
+  { clave: "kg_sueltos", titulo: "KG SUELTOS", ancho: 10, ayuda: "Con KG X BULTO: kilos de un bulto abierto (existencia inicial)." },
   { clave: "codigo_barras", titulo: "CÓDIGO DE BARRAS", ancho: 16, ayuda: "Opcional." },
   { clave: "comentarios", titulo: "COMENTARIOS", ancho: 24, ayuda: "Opcional." },
 ] as const;
@@ -138,6 +151,9 @@ const ALIAS: Record<string, Clave> = {
   UNIDAD: "unidad", CANTIDAD: "cantidad", EXISTENCIA: "cantidad",
   PRECIO: "precio", PRECIOM2: "precio", PRECIOPORM2: "precio",
   CODIGODEBARRAS: "codigo_barras", CODIGOBARRAS: "codigo_barras",
+  KGXBULTO: "kg_por_bulto", KGPORBULTO: "kg_por_bulto", KILOSXBULTO: "kg_por_bulto", KILOSPORBULTO: "kg_por_bulto",
+  PRECIOKG: "precio_kg", PRECIOKILO: "precio_kg", PRECIOPORKILO: "precio_kg", PRECIOXKG: "precio_kg",
+  KGSUELTOS: "kg_sueltos", KILOSSUELTOS: "kg_sueltos",
   COMENTARIOS: "comentarios", NOTAS: "comentarios", OBSERVACIONES: "comentarios",
 };
 const normal = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/²/g, "2").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -159,9 +175,10 @@ export async function generarPlantilla(): Promise<Blob> {
   // Ejemplos ficticios
   ws.addRow({ marca: "Marca Ejemplo", categoria: "Pisos", formato: "60x60", nombre: "Piso Ejemplo Gris", piezas_por_caja: 4, m2_por_caja: 1.44, cajas: 10, piezas_sueltas: 2, precio: 289 });
   ws.addRow({ marca: "Marca Ejemplo", categoria: "Pisos", formato: "18x50", nombre: "Piso Ejemplo Madera", piezas_por_caja: 11, m2_por_caja: 0.99, cajas: 5, precio: 249 });
-  ws.addRow({ marca: "Otra Marca", categoria: "Adhesivos", nombre: "Adhesivo Ejemplo Blanco", unidad: "BULTO", cantidad: 20, precio: 199 });
+  ws.addRow({ marca: "Otra Marca", categoria: "Adhesivos", nombre: "Adhesivo Ejemplo Blanco", unidad: "BULTO", cantidad: 20, precio: 199, kg_por_bulto: 20, precio_kg: 12, kg_sueltos: 7.5 });
   ws.addRow({ categoria: "Valvulería", sku: "EJ-001", nombre: "Llave Ejemplo", unidad: "PIEZA", cantidad: 3, precio: 450 });
   ws.getColumn("precio").numFmt = '"$"#,##0.00';
+  ws.getColumn("precio_kg").numFmt = '"$"#,##0.00';
 
   const ins = wb.addWorksheet("Instrucciones");
   ins.columns = [{ width: 24 }, { width: 90 }];
@@ -169,6 +186,7 @@ export async function generarPlantilla(): Promise<Blob> {
   [
     ["Pisos", "Llena PIEZAS X CAJA y M² X CAJA. El PRECIO es por m², sin IVA; el sistema calcula la caja (m² x caja × precio) y la pieza (área de la pieza × precio). La existencia es CAJAS EN EXISTENCIA + PIEZAS SUELTAS."],
     ["Otros productos", "Deja vacías PIEZAS X CAJA y M² X CAJA. Indica UNIDAD (PIEZA, BULTO, KG…), PRECIO por unidad y CANTIDAD en existencia."],
+    ["Por kilo", "Adhesivos y boquillas que también se venden por kilo: UNIDAD = BULTO, KG X BULTO (ej. 20), PRECIO = precio del bulto y PRECIO KG = precio del kilo suelto. CANTIDAD = bultos completos y KG SUELTOS = kilos de un bulto abierto."],
     ["SKU", "Si lo dejas vacío se genera solo: prefijo de la marca + formato + consecutivo (ej. MAR-6060-001)."],
     ["Existencia", "Solo se carga para productos nuevos, en el almacén que elijas al importar. Si vuelves a importar, se actualizan datos y precios, no la existencia."],
     ["Pestañas", "Puedes subir el archivo descargado de tu hoja de Google (Archivo › Descargar › Excel). Se lee cada pestaña; el nombre de la pestaña se puede usar como marca o categoría."],
@@ -220,7 +238,7 @@ export async function leerExcel(archivo: File): Promise<HojaImport[]> {
       mapa.forEach((k, col) => { d[k] = textoCelda(row.getCell(col)); });
       // Fila de producto: trae descripción, SKU o algún dato (marca, categoría y formato solos no cuentan:
       // el formato puede venir de una celda combinada)
-      if (!["nombre", "sku", "piezas_por_caja", "m2_por_caja", "cajas", "piezas_sueltas", "cantidad", "precio", "codigo_barras"].some((k) => d[k])) continue;
+      if (!["nombre", "sku", "piezas_por_caja", "m2_por_caja", "cajas", "piezas_sueltas", "cantidad", "precio", "codigo_barras", "kg_por_bulto"].some((k) => d[k])) continue;
       filas.push(armarFila(r, d));
     }
     hojas.push({ nombre: ws.name, tieneMarca: claves.includes("marca"), tieneCategoria: claves.includes("categoria"), filas, columnas: claves });
@@ -233,6 +251,7 @@ function armarFila(fila: number, d: Record<string, string>): FilaImport {
   const n = (k: string) => { const x = num(d[k]); if (d[k] && !x) errores.push(`${k.replace(/_/g, " ")} no es un número`); return x; };
   const piezas = n("piezas_por_caja"), m2 = n("m2_por_caja"), precio = n("precio");
   const cajas = n("cajas"), sueltas = n("piezas_sueltas"), cantidad = n("cantidad");
+  const kg = n("kg_por_bulto"), precioKg = n("precio_kg"), kgSueltos = n("kg_sueltos");
   const esPiso = !!(piezas && m2);
   // Sin descripción: se carga igual; el sistema le pone de nombre marca + formato + SKU
   if (!d.nombre) avisos.push("sin descripción: el nombre será marca + formato + SKU");
@@ -252,6 +271,14 @@ function armarFila(fila: number, d: Record<string, string>): FilaImport {
     if (d.formato && !d.unidad && !piezas && !m2) avisos.push(`tiene formato pero no piezas/m² por caja: se cargará por ${unidad}`);
     if (!/^[A-Z0-9]{1,10}$/.test(unidad)) errores.push("unidad no válida");
     Object.assign(datos, { presentacion: "unidad", unidad, precio: precio?.toString() ?? null, cantidad: (cantidad ?? cajas)?.toString() ?? null });
+    if (kg) {
+      // Bulto que también se vende por kilo: PRECIO = bulto, PRECIO KG = kilo; existencia en bultos + kilos sueltos
+      if (unidad !== "BULTO" && unidad !== "KG") errores.push("KG X BULTO solo aplica con UNIDAD = BULTO");
+      if (kg.lte(0)) errores.push("KG X BULTO debe ser mayor a 0");
+      Object.assign(datos, { unidad: "BULTO", kg_por_bulto: kg.toString(), precio_bulto: precio?.toString() ?? null,
+        precio: precioKg?.toString() ?? null, kg_sueltos: kgSueltos?.toString() ?? null });
+      if (!precioKg) avisos.push("sin PRECIO KG: el kilo no se podrá vender hasta capturarlo");
+    }
   }
   if (!precio) avisos.push("sin precio: se carga en $0 y no se podrá vender hasta capturarlo");
   return { fila, datos, errores, avisos };

@@ -15,6 +15,8 @@ interface Fila {
   producto_id: string; sku: string; nombre: string; formato: string | null; presentacion: string; unidad_base: string;
   piezas_por_caja: number | null; m2_por_caja: string | null; marca: string | null; categoria: string | null; activo: boolean;
   costo: string; total: string; apartado: string; por_almacen: { almacen_id: string; cantidad: number; apartado: number }[]; total_filas: number;
+  /** 0071: se vende por bulto y por kilo; el inventario está en kilos */
+  kg_por_bulto?: number | null;
 }
 interface Opcion { id: string; nombre: string }
 interface Almacen extends Opcion { sucursal: string; activo: boolean }
@@ -22,8 +24,12 @@ interface Almacen extends Opcion { sucursal: string; activo: boolean }
 const POR_PAGINA = 50;
 const n = (x: string | number | null | undefined) => Number(x ?? 0);
 
-/** "12 cj + 3 pz" para pisos; "25 BULTO" para lo demás */
-function cantidadTxt(f: Pick<Fila, "piezas_por_caja" | "unidad_base" | "presentacion">, cant: number): string {
+/** "12 cj + 3 pz" para pisos; "12 bultos + 7.5 kg" para lo que se vende por kilo (0071); "25 BULTO" para lo demás */
+function cantidadTxt(f: Pick<Fila, "piezas_por_caja" | "unidad_base" | "presentacion" | "kg_por_bulto">, cant: number): string {
+  if (f.kg_por_bulto) {
+    const neg = cant < 0, a = Math.abs(cant), bu = Math.trunc(a / f.kg_por_bulto + 1e-9), kg = Math.round((a - bu * f.kg_por_bulto) * 1000) / 1000;
+    return `${neg ? "−" : ""}${fmtCantidad(bu, 0)} bulto${bu === 1 ? "" : "s"}${kg ? ` + ${fmtCantidad(kg, 3)} kg` : ""}`;
+  }
   if (f.presentacion === "piso" && f.piezas_por_caja) {
     const neg = cant < 0, a = Math.abs(cant), cj = Math.trunc(a / f.piezas_por_caja), pz = a - cj * f.piezas_por_caja;
     return `${neg ? "−" : ""}${fmtCantidad(cj, 0)} cj${pz ? ` + ${fmtCantidad(pz, 2)} pz` : ""}`;
@@ -66,7 +72,17 @@ export default function Existencias() {
       if (/existencias_consulta/.test(error.message)) throw new Error("Falta ejecutar la migración 20261118000032_existencias.sql en Supabase.");
       throw error;
     }
-    return (data ?? []) as Fila[];
+    const filas = (data ?? []) as Fila[];
+    // Bultos que también se venden por kilo (0071): kilos por bulto, consulta aparte por si falta la migración
+    const ids = filas.filter((x) => x.unidad_base === "KG").map((x) => x.producto_id);
+    if (ids.length) {
+      const kq = await supabase().from("productos").select("id, kg_por_bulto").in("id", ids).not("kg_por_bulto", "is", null);
+      if (!kq.error) {
+        const kg = new Map(((kq.data ?? []) as { id: string; kg_por_bulto: string }[]).map((x) => [x.id, Number(x.kg_por_bulto)]));
+        for (const x of filas) x.kg_por_bulto = kg.get(x.producto_id) ?? null;
+      }
+    }
+    return filas;
   }, [f]);
 
   const cargar = useCallback(async () => {
@@ -99,7 +115,7 @@ export default function Existencias() {
         { header: "SKU", key: "sku", width: 16 }, { header: "Producto", key: "producto", width: 42 }, { header: "Marca", key: "marca", width: 16 },
         { header: "Categoría", key: "categoria", width: 16 }, { header: "Unidad base", key: "unidad", width: 10 },
         { header: almElegido ? `Existencia ${almElegido.nombre}` : "Existencia total", key: "total", width: 16 },
-        { header: "Cajas + piezas", key: "cajas", width: 16 }, { header: "M²", key: "m2", width: 10 },
+        { header: "Cajas / bultos + sueltos", key: "cajas", width: 20 }, { header: "M²", key: "m2", width: 10 },
         { header: "Apartado", key: "apartado", width: 10 }, { header: "Disponible", key: "disponible", width: 12 },
         ...cols.map((a) => ({ header: a.nombre, key: a.id, width: 14 })),
       ];
@@ -107,7 +123,7 @@ export default function Existencias() {
         const t = n(x.total);
         ws.addRow({
           sku: x.sku, producto: nombreConCaja(x.nombre, x.m2_por_caja, x.formato), marca: x.marca ?? "", categoria: x.categoria ?? "", unidad: x.unidad_base,
-          total: t, cajas: x.presentacion === "piso" ? cantidadTxt(x, t) : "", m2: x.m2_por_caja && x.piezas_por_caja ? Math.round(t * n(x.m2_por_caja) / x.piezas_por_caja * 100) / 100 : "",
+          total: t, cajas: x.presentacion === "piso" || x.kg_por_bulto ? cantidadTxt(x, t) : "", m2: x.m2_por_caja && x.piezas_por_caja ? Math.round(t * n(x.m2_por_caja) / x.piezas_por_caja * 100) / 100 : "",
           apartado: n(x.apartado), disponible: t - n(x.apartado),
           ...Object.fromEntries(cols.map((a) => [a.id, n(enAlmacen(x, a.id)?.cantidad)])),
         });
