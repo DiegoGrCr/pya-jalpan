@@ -152,7 +152,7 @@ export default function CorteCaja() {
     })();
   }, []);
   // Recibo de retiro: dos copias iguales en una hoja
-  const imprimirRecibo = (x: Retiro) => imprimirHtml(htmlReciboRetiro(x, { empresa, logo, sucursal: sucNombre() }));
+  const imprimirRecibo = (x: Retiro) => imprimirHtml(htmlReciboRetiro(x, { empresa, logo }));
 
   useEffect(() => {
     (async () => {

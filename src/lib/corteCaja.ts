@@ -183,7 +183,7 @@ export async function excelCorte(r: Resumen, d: DatosCorte, archivo: string) {
 }
 
 /** Recibo de retiro de efectivo: una hoja carta con dos tantos iguales para cortar (uno se queda, otro va a la contadora). */
-export interface DatosRecibo { empresa: string; logo?: string | null; sucursal: string }
+export interface DatosRecibo { empresa: string; logo?: string | null }
 export function htmlReciboRetiro(x: Retiro, d: DatosRecibo): string {
   const [anio, mes, dia] = new Date(x.fecha).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }).split("-");
   // retiros anteriores a 0075 no tienen folio: se usa un código corto
@@ -191,7 +191,7 @@ export function htmlReciboRetiro(x: Retiro, d: DatosRecibo): string {
   const campo = (etq: string, valor: string, clase = "") => `<div class="campo ${clase}"><span>${etq}</span><div class="val">${valor || "&nbsp;"}</div></div>`;
   const tanto = () => `<section class="recibo">
     <div class="enc">
-      <div class="emp">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : ""}<div><b>${esc(d.empresa)}</b><div>${esc(d.sucursal)}</div></div></div>
+      <div class="emp">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : ""}<b>${esc(d.empresa)}</b></div>
       <div class="der"><h1>Recibo de retiro de efectivo</h1></div>
     </div>
     <div class="fila">
