@@ -8,7 +8,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { FORMAS_PAGO, cargarEmpresa, fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
-import { $, AVISO_SIN_VENTAS, FORMAS, cuadreEfectivo, estatusCorte, excelCorte, imprimirCorte, pagoDe, totalesVentas,
+import { $, AVISO_SIN_VENTAS, FORMAS, cuadreEfectivo, htmlReciboRetiro, imprimirHtml, estatusCorte, excelCorte, imprimirCorte, pagoDe, totalesVentas,
   type DatosCorte, type Linea, type Resumen, type Retiro, type VentaCorte } from "@/lib/corteCaja";
 import { CATEGORIAS_GASTO, FORMAS_GASTO } from "@/lib/gastos";
 import { EsqueletoTabla } from "@/components/Esqueleto";
@@ -140,7 +140,19 @@ export default function CorteCaja() {
   // null = periodo por omisión (desde el último corte hasta ahora)
   const [fechas, setFechas] = useState<{ desde: string; hasta: string } | null>(null);
   const [empresa, setEmpresa] = useState("");
-  useEffect(() => { cargarEmpresa().then((e) => setEmpresa(e.nombre_emisor || e.razon_social || "")).catch(() => {}); }, []);
+  const [logo, setLogo] = useState<string | null>(null);
+  const [yo, setYo] = useState("");
+  useEffect(() => {
+    cargarEmpresa().then((e) => { setEmpresa(e.nombre_emisor || e.razon_social || ""); setLogo(e.logos?.[0] ?? null); }).catch(() => {});
+    (async () => {
+      const sb = supabase();
+      const { data: { user } } = await sb.auth.getUser();
+      const { data } = await sb.from("perfiles").select("nombre").eq("user_id", user?.id ?? "").maybeSingle();
+      setYo((data as { nombre?: string } | null)?.nombre ?? "");
+    })();
+  }, []);
+  // Recibo de retiro: dos tantos en una hoja (sucursal y contadora)
+  const imprimirRecibo = (x: Retiro) => imprimirHtml(htmlReciboRetiro(x, { empresa, logo, sucursal: sucNombre(), entrego: x.usuario ?? yo }));
 
   useEffect(() => {
     (async () => {
@@ -205,8 +217,10 @@ export default function CorteCaja() {
         const { error: e2 } = await supabase().from("retiros_caja").select("tipo").limit(1);
         if (e2) throw new Error("Falta ejecutar la migración 20261119000040_gastos.sql en Supabase.");
       }
-      const { error } = await supabase().rpc("registrar_retiro", { p });
+      const { data, error } = await supabase().rpc("registrar_retiro", { p });
       if (error) throw error;
+      if (retiro.tipo === "retiro" && data?.retiro_id)
+        imprimirRecibo({ id: data.retiro_id, fecha: new Date().toISOString(), importe: Number(retiro.importe), concepto: retiro.concepto.trim(), usuario: yo });
       setMsg({ tipo: "ok", texto: { gasto: "Gasto registrado.", retiro: "Retiro registrado.", devolucion: "Devolución registrada." }[retiro.tipo] }); setRetiro(null); await cargar();
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setTrabajando(false); }
   };
@@ -303,7 +317,8 @@ export default function CorteCaja() {
                   <tr key={x.id} className="border-b border-[var(--borde)]">
                     <td className="py-1.5 pr-3 whitespace-nowrap">{fechaMx(x.fecha)}</td><td className="pr-3">{x.concepto}</td>
                     <td className="pr-3 text-[var(--tenue)]">{x.usuario ?? ""}</td><td className="pr-3 text-right">{$(x.importe)}</td>
-                    <td className="text-right"><button className="underline text-xs text-[var(--peligro)]" onClick={() => cancelarRetiro(x)}>Cancelar</button></td>
+                    <td className="text-right whitespace-nowrap"><button className="underline text-xs mr-3" onClick={() => imprimirRecibo(x)}>Imprimir recibo</button>
+                      <button className="underline text-xs text-[var(--peligro)]" onClick={() => cancelarRetiro(x)}>Cancelar</button></td>
                   </tr>
                 ))}
               </tbody></table>
@@ -430,7 +445,7 @@ export default function CorteCaja() {
               ? "Algo que se pagó con dinero de la sucursal. Si fue en efectivo, se descuenta del efectivo esperado en caja."
               : retiro.tipo === "devolucion"
                 ? "Dinero que se le regresa a un cliente por una nota que no está en el sistema (p. ej. del sistema anterior) o por un producto sin registrar. Si fue en efectivo, se descuenta del efectivo esperado en caja. No mueve inventario: si el producto está registrado y regresa al almacén, haz además un ajuste de inventario."
-                : "Dinero que sale de la caja sin ser un gasto (depósito al banco, entrega al dueño)."}</p>
+                : "Dinero que sale de la caja sin ser un gasto (depósito al banco, entrega al dueño). Al registrarlo se imprime el recibo: una hoja con dos tantos, uno para la sucursal y otro para la contadora."}</p>
             <div className="grid gap-3 mt-3 sm:grid-cols-2">
               <label>Importe<input className="campo" inputMode="decimal" autoFocus value={retiro.importe} onChange={(e) => setRetiro({ ...retiro, importe: e.target.value })} /></label>
               {retiro.tipo === "gasto" && (
