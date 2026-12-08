@@ -58,7 +58,9 @@ export function cuadreEfectivo(r: Resumen, contado?: number | null): LineaCuadre
     const v = ef(r.entradas, c); if (v) l.push({ signo: "+", texto: `Efectivo · ${c}`, importe: v });
   }
   for (const g of r.gastos ?? []) if (g.forma === "efectivo") l.push({ signo: "−", texto: g.concepto, detalle: `Gasto · ${g.categoria}${g.proveedor ? ` · ${g.proveedor}` : ""}`, importe: n(g.importe) });
-  for (const x of r.retiros) l.push({ signo: "−", texto: x.concepto, detalle: "Retiro", importe: n(x.importe) });
+  // retiros con la fecha en que se hicieron (y su folio de recibo, si tiene)
+  for (const x of r.retiros) l.push({ signo: "−", texto: x.concepto,
+    detalle: `Retiro · ${fecha(x.fecha)}${x.folio ? ` · Recibo ${`${x.serie ?? ""} ${x.folio}`.trim()}` : ""}`, importe: n(x.importe) });
   for (const c of [...new Set(r.salidas.map((x) => x.concepto))]) {
     const v = ef(r.salidas, c); if (v) l.push({ signo: "−", texto: c, detalle: "Devolución en efectivo", importe: v });
   }
