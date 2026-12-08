@@ -21,6 +21,8 @@ export interface Resumen {
   desde: string; hasta: string; ultimo_corte?: string | null; entradas: Linea[]; salidas: Linea[]; retiros: Retiro[]; retirado: number;
   gastos?: Gasto[]; gastado?: number; gastado_efectivo?: number; neto?: number; ventas?: VentaCorte[]; devoluciones_sin_venta?: DevolucionSinVenta[];
   total_general: number; efectivo_esperado: number; por_forma: Record<string, number>;
+  /** 0077: lo que ya había en caja al empezar; automático = lo contado en el corte anterior */
+  efectivo_inicial?: number; inicial_automatico?: boolean;
 }
 export const AVISO_SIN_VENTAS = "Detalle de ventas no disponible: falta ejecutar la migración 20261119000042_corte_ventas_cerrados.sql en Supabase.";
 export const FORMAS = ["efectivo", "tarjeta_debito", "tarjeta_credito", "transferencia"];
@@ -53,6 +55,8 @@ export interface LineaCuadre { signo: "+" | "−" | "=" | "±"; texto: string; i
 /** Cuadre del efectivo, renglón por renglón (como la hoja de la contadora). */
 export function cuadreEfectivo(r: Resumen, contado?: number | null): LineaCuadre[] {
   const l: LineaCuadre[] = [];
+  if (r.efectivo_inicial !== undefined && r.efectivo_inicial !== null)
+    l.push({ signo: "+", texto: "Efectivo inicial en caja", detalle: r.inicial_automatico ? "Lo contado en el corte anterior" : "Capturado al hacer el corte", importe: n(r.efectivo_inicial) });
   const ef = (xs: Linea[], c: string) => xs.filter((x) => x.concepto === c && x.forma === "efectivo").reduce((s, x) => s + n(x.importe), 0);
   for (const c of [...new Set(r.entradas.map((x) => x.concepto))]) {
     const v = ef(r.entradas, c); if (v) l.push({ signo: "+", texto: `Efectivo · ${c}`, importe: v });

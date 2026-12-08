@@ -125,6 +125,10 @@ export default function CorteCaja() {
   const [cortes, setCortes] = useState<Corte[]>([]);
   const [nombres, setNombres] = useState<Record<string, string>>({});
   const [contado, setContado] = useState("");
+  // Efectivo inicial (0077): vacío = automático (lo contado en el corte anterior); se aplica al dejar de escribir
+  const [inicial, setInicial] = useState("");
+  const [inicialQ, setInicialQ] = useState("");
+  useEffect(() => { const t = setTimeout(() => setInicialQ(inicial), 400); return () => clearTimeout(t); }, [inicial]);
   const [notas, setNotas] = useState("");
   const [retiro, setRetiro] = useState<{ clave: string; tipo: TipoMov; importe: string; concepto: string;
     categoria: string; forma: string; proveedor: string; fecha: string; conFactura?: boolean; folio?: string; referencia?: string; cliente?: string; recibiDe?: string; dadoA?: string } | null>(null);
@@ -194,7 +198,7 @@ export default function CorteCaja() {
     try {
       const sb = supabase();
       const [res, hist] = await Promise.all([
-        sb.rpc("corte_resumen", { p: { sucursal_id: sucursal, ...(fechas ?? {}) } }),
+        sb.rpc("corte_resumen", { p: { sucursal_id: sucursal, ...(fechas ?? {}), ...(inicialQ !== "" ? { efectivo_inicial: inicialQ } : {}) } }),
         sb.from("cortes_caja").select("id, serie, folio, desde, hasta, total_general, efectivo_esperado, efectivo_contado, diferencia, notas, usuario_id, resumen")
           .eq("sucursal_id", sucursal).order("hasta", { ascending: false }).limit(60),
       ]);
@@ -208,7 +212,7 @@ export default function CorteCaja() {
       const ids = h.map((x) => x.usuario_id ?? "").filter(Boolean);
       if (ids.length) setNombres(await nombresUsuarios(ids));
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); }
-  }, [sucursal, fechas]);
+  }, [sucursal, fechas, inicialQ]);
   useEffect(() => { cargar(); }, [cargar]);
   // Desde el menú ＋ «Gasto» (?gasto=1): abre la captura del gasto en cuanto carga el corte
   useEffect(() => {
@@ -255,12 +259,13 @@ export default function CorteCaja() {
   };
   const cerrar = async () => {
     if (!r || contado === "") return;
-    if (!window.confirm(`¿Cerrar el corte?\n\nDel ${fechaMx(r.desde)} al ${fechaMx(r.hasta)}\nTotal general: ${$(r.total_general)}\nEfectivo esperado: ${$(r.efectivo_esperado)}\nEfectivo contado: ${$(contado)}\nDiferencia: ${$(diferencia ?? 0)}`)) return;
+    if (!window.confirm(`¿Cerrar el corte?\n\nDel ${fechaMx(r.desde)} al ${fechaMx(r.hasta)}\nTotal general: ${$(r.total_general)}${r.efectivo_inicial !== undefined ? `\nEfectivo inicial: ${$(r.efectivo_inicial)}` : ""}\nEfectivo esperado: ${$(r.efectivo_esperado)}\nEfectivo contado: ${$(contado)}\nDiferencia: ${$(diferencia ?? 0)}`)) return;
     setTrabajando(true);
     try {
-      const { data, error } = await supabase().rpc("cerrar_corte", { p: { idempotency_key: clave, sucursal_id: sucursal, efectivo_contado: contado, notas: notas || null, ...(fechas ?? {}) } });
+      const { data, error } = await supabase().rpc("cerrar_corte", { p: { idempotency_key: clave, sucursal_id: sucursal, efectivo_contado: contado, notas: notas || null, ...(fechas ?? {}),
+        ...(inicial !== "" ? { efectivo_inicial: inicial } : {}) } });
       if (error) throw error;
-      setContado(""); setNotas(""); setClave(crypto.randomUUID()); setFechas(null);
+      setContado(""); setNotas(""); setClave(crypto.randomUUID()); setFechas(null); setInicial(""); setInicialQ("");
       setMsg({ tipo: "ok", texto: `Corte ${data.serie} ${data.folio} cerrado.` });
       await cargar();
       setAbierto(data.corte_id);
@@ -406,6 +411,21 @@ export default function CorteCaja() {
               <h2 className="font-medium mb-1">Cuadre de efectivo</h2>
               <Cuadre r={r} contado={contado === "" ? null : Number(contado)} />
               <div className="grid grid-cols-2 gap-3 mt-3 items-end">
+                {r.efectivo_inicial !== undefined && (
+                  <div className="col-span-2">
+                    <label>Efectivo inicial en caja
+                      <input className="campo text-right" inputMode="decimal" value={inicial} onChange={(e) => setInicial(e.target.value)}
+                        placeholder={Number(r.efectivo_inicial).toFixed(2)} />
+                    </label>
+                    <div className="text-xs text-[var(--tenue)] mt-1">
+                      {inicial !== ""
+                        ? <>Capturado a mano. <button className="underline" onClick={() => setInicial("")}>Usar lo contado en el corte anterior</button></>
+                        : r.ultimo_corte
+                          ? `Lo que se contó al cerrar el corte anterior (${$(r.efectivo_inicial)}). Cámbialo solo si se sacó dinero sin registrarlo.`
+                          : "Primer corte de la sucursal: escribe cuánto dinero había en la caja al empezar."}
+                    </div>
+                  </div>
+                )}
                 <label>Efectivo contado<input className="campo text-right" inputMode="decimal" value={contado} onChange={(e) => setContado(e.target.value)} placeholder="0.00" /></label>
                 <div className={`text-right ${diferencia === null ? "text-[var(--tenue)]" : diferencia === 0 ? "text-emerald-700" : "text-[var(--peligro)]"} font-semibold`}>
                   {diferencia === null ? "Diferencia: —" : `Diferencia: ${diferencia > 0 ? "sobra " : diferencia < 0 ? "falta " : ""}${$(Math.abs(diferencia))}`}

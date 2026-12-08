@@ -47,3 +47,11 @@ describe("retiros en el cuadre", () => {
     expect(l[0].detalle).toMatch(/^Retiro · 08 dic\.? 2026 · Recibo SUCR 3$/);
   });
 });
+
+describe("efectivo inicial en el cuadre", () => {
+  it("va primero y dice de dónde salió", () => {
+    const l = cuadreEfectivo({ desde: "", hasta: "", entradas: [], salidas: [], retiros: [], retirado: 0, total_general: 0, efectivo_esperado: 2000, por_forma: {},
+      efectivo_inicial: 2000, inicial_automatico: true });
+    expect(l[0]).toMatchObject({ signo: "+", texto: "Efectivo inicial en caja", importe: 2000, detalle: "Lo contado en el corte anterior" });
+  });
+});

@@ -1,6 +1,6 @@
 /** 0039: corte de caja semanal con retiros y dos totales (general y efectivo). */
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
-import { startDb, stopDb, seed, rpc, key, asUser, Seed } from "./setup";
+import { startDb, stopDb, seed, rpc, key, asUser, q, Seed } from "./setup";
 
 let s: Seed;
 beforeAll(async () => { await startDb(); s = await seed(); }, 180_000);
@@ -108,5 +108,25 @@ describe("recibo de retiro (0075)", () => {
     const r = await rpc(s.cajeroA, "corte_resumen", { sucursal_id: s.sucA });
     const x = r.retiros.find((y: { id: string }) => y.id === a.retiro_id);
     expect(x).toMatchObject({ recibi_de: "Caja de ejemplo", dado_a: "Persona de ejemplo", serie: a.serie });
+  });
+});
+
+describe("efectivo inicial (0077)", () => {
+  it("toma lo contado en el corte anterior, se puede escribir a mano y se guarda al cerrar", async () => {
+    const r0 = await rpc(s.cajeroA, "corte_resumen", { sucursal_id: s.sucA });
+    await rpc(s.cajeroA, "cerrar_corte", { idempotency_key: key(), sucursal_id: s.sucA, efectivo_contado: 1500, efectivo_inicial: Number(r0.efectivo_inicial) });
+    const a = await rpc(s.cajeroA, "corte_resumen", { sucursal_id: s.sucA });
+    expect(a.inicial_automatico).toBe(true);
+    expect(Number(a.efectivo_inicial)).toBe(1500);
+    expect(Number(a.efectivo_esperado)).toBe(1500);
+    expect(Number(a.total_general)).toBe(0);
+    const b = await rpc(s.cajeroA, "corte_resumen", { sucursal_id: s.sucA, efectivo_inicial: "1200" });
+    expect(b.inicial_automatico).toBe(false);
+    expect(Number(b.efectivo_esperado)).toBe(1200);
+    await expect(rpc(s.cajeroA, "corte_resumen", { sucursal_id: s.sucA, efectivo_inicial: "-1" })).rejects.toThrow(/negativo/);
+    const c = await rpc(s.cajeroA, "cerrar_corte", { idempotency_key: key(), sucursal_id: s.sucA, efectivo_contado: 1200, efectivo_inicial: "1200" });
+    const [k] = await q(`select efectivo_inicial, diferencia from cortes_caja where id = $1`, [c.corte_id]);
+    expect(Number(k.efectivo_inicial)).toBe(1200);
+    expect(Number(k.diferencia)).toBe(0);
   });
 });
