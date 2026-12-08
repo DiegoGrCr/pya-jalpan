@@ -5,10 +5,11 @@
  */
 import { fmtImporte } from "@/lib/unidades";
 import { FORMAS_PAGO, fechaMx } from "@/lib/documentoVenta";
-import { fechaLarga, importeConLetra } from "@/lib/letras";
+import { importeConLetra } from "@/lib/letras";
 
 export interface Linea { concepto: string; forma: string; importe: number }
-export interface Retiro { id: string; fecha: string; importe: number; concepto: string; usuario: string | null }
+export interface Retiro { id: string; fecha: string; importe: number; concepto: string; usuario: string | null;
+  /** recibo de retiro (0075) */ serie?: string | null; folio?: number | null; recibi_de?: string | null; dado_a?: string | null }
 export interface Gasto extends Retiro { categoria: string; forma: string; proveedor: string | null }
 /** Devolución de dinero sin venta en el sistema (0073): nota de otro sistema o producto sin registrar */
 export interface DevolucionSinVenta extends Retiro { forma: string; referencia: string; cliente: string | null }
@@ -182,38 +183,45 @@ export async function excelCorte(r: Resumen, d: DatosCorte, archivo: string) {
 }
 
 /** Recibo de retiro de efectivo: una hoja carta con dos tantos iguales (sucursal y contadora) para cortar. */
-export interface DatosRecibo { empresa: string; logo?: string | null; sucursal: string; entrego: string }
+export interface DatosRecibo { empresa: string; logo?: string | null; sucursal: string }
 export function htmlReciboRetiro(x: Retiro, d: DatosRecibo): string {
-  const hora = new Date(x.fecha).toLocaleTimeString("es-MX", { timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit" });
-  const numero = x.id.slice(0, 8).toUpperCase();
+  const [anio, mes, dia] = new Date(x.fecha).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }).split("-");
+  // retiros anteriores a 0075 no tienen folio: se usa un código corto
+  const folio = x.folio ? `${x.serie ?? ""} ${x.folio}`.trim() : x.id.slice(0, 8).toUpperCase();
+  const campo = (etq: string, valor: string, clase = "") => `<div class="campo ${clase}"><span>${etq}</span><div class="val">${valor || "&nbsp;"}</div></div>`;
   const tanto = (para: string) => `<section class="recibo">
     <div class="enc">
       <div class="emp">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : ""}<div><b>${esc(d.empresa)}</b><div>${esc(d.sucursal)}</div></div></div>
       <div class="der"><h1>Recibo de retiro de efectivo</h1><div class="para">${esc(para)}</div></div>
     </div>
-    <div class="datos"><div><span>No.</span>${numero}</div><div><span>Fecha</span>${esc(fechaLarga(x.fecha))}, ${esc(hora)}</div></div>
-    <div class="imp"><span>Importe</span><b>${$(x.importe)}</b></div>
-    <div class="letra">(${esc(importeConLetra(x.importe))})</div>
-    <div class="concepto"><span>Concepto</span>${esc(x.concepto)}</div>
+    <div class="fila">
+      <div class="caja"><span>Folio</span><b>${esc(folio)}</b></div>
+      <div class="caja"><span>Día</span><b>${dia}</b></div><div class="caja"><span>Mes</span><b>${mes}</b></div><div class="caja"><span>Año</span><b>${anio}</b></div>
+      <div class="caja monto"><span>Monto</span><b>${$(x.importe)}</b></div>
+    </div>
+    ${campo("Recibí de", esc(x.recibi_de ?? ""))}
+    ${campo("La cantidad de", `${$(x.importe)} &nbsp;(${esc(importeConLetra(x.importe))})`)}
+    ${campo("Por concepto de", esc(x.concepto || "Retiro de caja"))}
     <div class="firmas">
-      <div><div class="linea"></div>Entregó (caja)<div class="nom">${esc(d.entrego || x.usuario || "")}</div></div>
-      <div><div class="linea"></div>Recibió<div class="nom">Nombre y firma</div></div>
+      ${campo("Dado a", esc(x.dado_a ?? ""))}
+      <div class="campo"><span>Firma</span><div class="val"></div></div>
     </div>
   </section>`;
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Recibo de retiro ${numero}</title><style>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Recibo de retiro ${esc(folio)}</title><style>
     @page{size:letter;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#1d2b2a;margin:0;font-size:12px}
     .hoja{height:259mm;display:flex;flex-direction:column}
-    .recibo{flex:1;padding:8mm 6mm;display:flex;flex-direction:column;gap:5mm}
+    .recibo{flex:1;padding:7mm 6mm;display:flex;flex-direction:column;gap:5mm}
     .corte{border-top:1.5px dashed #5b6b69;position:relative;height:0}.corte span{position:absolute;left:0;top:-9px;background:#fff;padding-right:6px;font-size:12px;color:#5b6b69}
     .enc{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0f766e;padding-bottom:3mm}
     .emp{display:flex;gap:10px;align-items:center}.emp img{max-height:16mm;max-width:40mm}.emp b{font-size:14px}
     .der{text-align:right}h1{font-size:16px;margin:0;color:#0f766e;text-transform:uppercase;letter-spacing:.03em}
     .para{display:inline-block;margin-top:4px;padding:2px 8px;border:1.5px solid #0f766e;border-radius:4px;font-weight:bold;color:#0f766e;font-size:11px;text-transform:uppercase}
-    .datos{display:flex;gap:12mm}span{display:block;font-size:9.5px;text-transform:uppercase;color:#5b6b69;letter-spacing:.05em}
-    .imp b{font-size:26px}.letra{font-size:11px;margin-top:-3mm}
-    .concepto{border:1px solid #dfe7e5;border-radius:4px;padding:3mm;min-height:14mm}
-    .firmas{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:16mm;text-align:center;font-size:11px}
-    .linea{border-top:1px solid #1d2b2a;margin-bottom:2px;height:14mm;border-top:0;border-bottom:1px solid #1d2b2a}.nom{color:#5b6b69;font-size:10px}
+    span{display:block;font-size:9.5px;text-transform:uppercase;color:#5b6b69;letter-spacing:.05em}
+    .fila{display:flex;gap:3mm}.caja{border:1px solid #9fb3b0;border-radius:4px;padding:2mm 3mm;min-width:16mm;text-align:center}.caja b{font-size:14px}
+    .caja.monto{margin-left:auto;min-width:45mm}.caja.monto b{font-size:20px}
+    .campo{display:flex;align-items:flex-end;gap:3mm}.campo span{white-space:nowrap;padding-bottom:2px;font-weight:bold;color:#1d2b2a}
+    .campo .val{flex:1;border-bottom:1px solid #1d2b2a;min-height:7mm;padding:0 2mm 2px;font-size:13px}
+    .firmas{margin-top:auto;display:grid;grid-template-columns:1.3fr 1fr;gap:10mm}.firmas .val{min-height:14mm}
   </style></head><body><div class="hoja">${tanto("Tanto para la sucursal")}<div class="corte"><span>✂</span></div>${tanto("Tanto para la contadora")}</div></body></html>`;
 }
 

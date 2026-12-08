@@ -15,7 +15,7 @@ describe("corte de caja", () => {
     await venta([{ forma: "efectivo", importe: 1000 }]);             // 720 en efectivo (cambio 280)
     await venta([{ forma: "tarjeta_debito", importe: 720 }]);
     await venta([{ forma: "efectivo", importe: 360 }, { forma: "transferencia", importe: 360 }]);
-    await rpc(s.cajeroA, "registrar_retiro", { idempotency_key: key(), sucursal_id: s.sucA, importe: 500, concepto: "Retiro para depósito" });
+    await rpc(s.cajeroA, "registrar_retiro", { idempotency_key: key(), sucursal_id: s.sucA, importe: 500, concepto: "Retiro para depósito", recibi_de: "Caja de ejemplo" });
     const r = await rpc(s.cajeroA, "corte_resumen", { sucursal_id: s.sucA });
     expect(Number(r.total_general) - Number(antes.total_general)).toBe(2160);
     expect(Number(r.efectivo_esperado) - Number(antes.efectivo_esperado)).toBe(720 + 360 - 500);
@@ -79,7 +79,7 @@ describe("corte con fechas elegidas", () => {
     const r0 = await rpc(s.cajeroA, "corte_resumen", { sucursal_id: s.sucA });
     await rpc(s.cajeroA, "cerrar_corte", { idempotency_key: key(), sucursal_id: s.sucA, efectivo_contado: Number(r0.efectivo_esperado) });
     await venta([{ forma: "efectivo", importe: 720 }]);
-    await rpc(s.cajeroA, "registrar_retiro", { idempotency_key: key(), sucursal_id: s.sucA, importe: 100, concepto: "Depósito" });
+    await rpc(s.cajeroA, "registrar_retiro", { idempotency_key: key(), sucursal_id: s.sucA, importe: 100, concepto: "Depósito", recibi_de: "Caja de ejemplo" });
     // un corte que termina ayer no incluye lo de hoy
     await expect(rpc(s.cajeroA, "corte_resumen", { sucursal_id: s.sucA, hasta: ayer })).rejects.toThrow(/posterior/);
     // pedir desde hace una semana no se traslapa con el corte anterior
@@ -94,5 +94,19 @@ describe("corte con fechas elegidas", () => {
     const n = await rpc(s.cajeroA, "corte_resumen", { sucursal_id: s.sucA });
     expect(Number(n.retirado)).toBe(0);
     expect(c.serie).toBeTruthy();
+  });
+});
+
+describe("recibo de retiro (0075)", () => {
+  it("folio consecutivo por sucursal, pide «Recibí de» y lo devuelve en el corte", async () => {
+    const base = { sucursal_id: s.sucA, importe: 50, concepto: "Retiro de caja", recibi_de: "Caja de ejemplo" };
+    await expect(rpc(s.cajeroA, "registrar_retiro", { ...base, idempotency_key: key(), recibi_de: " " })).rejects.toThrow(/Recibí de/);
+    const a = await rpc(s.cajeroA, "registrar_retiro", { ...base, idempotency_key: key(), dado_a: "Persona de ejemplo" });
+    const b = await rpc(s.cajeroA, "registrar_retiro", { ...base, idempotency_key: key() });
+    expect(a.serie).toMatch(/R$/);
+    expect(Number(b.folio)).toBe(Number(a.folio) + 1);
+    const r = await rpc(s.cajeroA, "corte_resumen", { sucursal_id: s.sucA });
+    const x = r.retiros.find((y: { id: string }) => y.id === a.retiro_id);
+    expect(x).toMatchObject({ recibi_de: "Caja de ejemplo", dado_a: "Persona de ejemplo", serie: a.serie });
   });
 });

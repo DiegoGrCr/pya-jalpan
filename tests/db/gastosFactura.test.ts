@@ -13,7 +13,7 @@ describe("gastos con factura", () => {
       categoria: "Papelería", forma: "efectivo", con_factura: true, factura_folio: "abcd-1234" });
     await rpc(s.cajeroA, "registrar_retiro", { idempotency_key: key(), sucursal_id: s.sucA, importe: 50, concepto: "Agua", tipo: "gasto", categoria: "Otros", forma: "efectivo" });
     // un retiro nunca lleva factura
-    await rpc(s.cajeroA, "registrar_retiro", { idempotency_key: key(), sucursal_id: s.sucA, importe: 100, concepto: "Depósito", con_factura: true });
+    await rpc(s.cajeroA, "registrar_retiro", { idempotency_key: key(), sucursal_id: s.sucA, importe: 100, concepto: "Depósito", con_factura: true, recibi_de: "Caja de ejemplo" });
     expect((await q(`select con_factura, factura_folio from retiros_caja where id = $1`, [g.retiro_id]))[0]).toEqual({ con_factura: true, factura_folio: "ABCD-1234" });
     expect((await q(`select count(*)::int n from retiros_caja where tipo = 'retiro' and con_factura`))[0].n).toBe(0);
     const r = await rpc(s.admin, "resumen_contable", { desde: hoy(), hasta: hoy(), sucursal_id: s.sucA });
