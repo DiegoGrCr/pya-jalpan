@@ -519,6 +519,7 @@ export default function CapturarVenta() {
       } });
       if (error) {
         if (/editar_venta/.test(error.message)) throw new Error("Falta ejecutar la migración 20261118000027_ventas_editables.sql en Supabase.");
+        if (/DELETE requires a WHERE/i.test(error.message)) throw new Error("Falta ejecutar la migración 20261208000079_editar_venta_safeupdate.sql en Supabase.");
         throw error;
       }
       setDiferencia(null);

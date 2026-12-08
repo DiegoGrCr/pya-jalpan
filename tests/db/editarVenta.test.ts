@@ -20,6 +20,12 @@ const editar = (venta: string, filas: object[], extra: object = {}) =>
   rpc(s.cajeroA, "editar_venta", { idempotency_key: key(), venta_id: venta, partidas: filas, ...extra });
 
 describe("editar_venta", () => {
+  it("ninguna función hace DELETE sin WHERE (Supabase lo rechaza con pg_safeupdate)", async () => {
+    const filas = await q(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prosrc ~* 'delete\s+from\s+[a-z_.]+\s*;'`);
+    expect(filas).toEqual([]);
+  });
+
   it("subir cantidad descuenta la diferencia del inventario y deja saldo", async () => {
     const v = await vender(2, 720);
     const antes = await stock(s.piso.id, s.almA);
