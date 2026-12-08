@@ -44,7 +44,7 @@ describe("retiros en el cuadre", () => {
     const { cuadreEfectivo } = await import("@/lib/corteCaja");
     const l = cuadreEfectivo({ desde: "", hasta: "", entradas: [], salidas: [], retirado: 500, total_general: 0, efectivo_esperado: -500, por_forma: {},
       retiros: [{ id: "r", fecha: "2026-12-08T18:00:00Z", importe: 500, concepto: "Retiro de caja", usuario: null, serie: "SUCR", folio: 3 }] });
-    expect(l[0].detalle).toMatch(/^Retiro · 08 dic\.? 2026 · Recibo SUCR 3$/);
+    expect(l[0].detalle).toMatch(/^Retiro · 08 dic\.? 2026 · Recibo 3$/);
   });
 });
 

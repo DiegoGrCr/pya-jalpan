@@ -64,7 +64,7 @@ export function cuadreEfectivo(r: Resumen, contado?: number | null): LineaCuadre
   for (const g of r.gastos ?? []) if (g.forma === "efectivo") l.push({ signo: "−", texto: g.concepto, detalle: `Gasto · ${g.categoria}${g.proveedor ? ` · ${g.proveedor}` : ""}`, importe: n(g.importe) });
   // retiros con la fecha en que se hicieron (y su folio de recibo, si tiene)
   for (const x of r.retiros) l.push({ signo: "−", texto: x.concepto,
-    detalle: `Retiro · ${fecha(x.fecha)}${x.folio ? ` · Recibo ${`${x.serie ?? ""} ${x.folio}`.trim()}` : ""}`, importe: n(x.importe) });
+    detalle: `Retiro · ${fecha(x.fecha)}${x.folio ? ` · Recibo ${x.folio}` : ""}`, importe: n(x.importe) });
   for (const c of [...new Set(r.salidas.map((x) => x.concepto))]) {
     const v = ef(r.salidas, c); if (v) l.push({ signo: "−", texto: c, detalle: "Devolución en efectivo", importe: v });
   }
@@ -185,12 +185,15 @@ export async function excelCorte(r: Resumen, d: DatosCorte, archivo: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** Concepto que se guarda cuando el retiro se registra sin concepto: en el recibo sale en blanco para llenarlo a mano */
+export const CONCEPTO_RETIRO = "Retiro de caja";
+
 /** Recibo de retiro de efectivo: una hoja carta con dos tantos iguales para cortar (uno se queda, otro va a la contadora). */
 export interface DatosRecibo { empresa: string; logo?: string | null }
 export function htmlReciboRetiro(x: Retiro, d: DatosRecibo): string {
   const [anio, mes, dia] = new Date(x.fecha).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }).split("-");
   // retiros anteriores a 0075 no tienen folio: se usa un código corto
-  const folio = x.folio ? `${x.serie ?? ""} ${x.folio}`.trim() : x.id.slice(0, 8).toUpperCase();
+  const folio = x.folio ? String(x.folio) : x.id.slice(0, 8).toUpperCase();
   const campo = (etq: string, valor: string, clase = "") => `<div class="campo ${clase}"><span>${etq}</span><div class="val">${valor || "&nbsp;"}</div></div>`;
   const tanto = () => `<section class="recibo">
     <div class="enc">
@@ -204,7 +207,7 @@ export function htmlReciboRetiro(x: Retiro, d: DatosRecibo): string {
     </div>
     ${campo("Recibí de", esc(x.recibi_de ?? ""))}
     ${campo("La cantidad de", `${$(x.importe)} &nbsp;(${esc(importeConLetra(x.importe))})`)}
-    ${campo("Por concepto de", esc(x.concepto || "Retiro de caja"))}
+    ${campo("Por concepto de", x.concepto === CONCEPTO_RETIRO ? "" : esc(x.concepto))}
     <div class="firmas">
       ${campo("Dado a", esc(x.dado_a ?? ""))}
       <div class="campo"><span>Firma</span><div class="val"></div></div>
