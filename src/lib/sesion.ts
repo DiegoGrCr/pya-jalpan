@@ -4,6 +4,7 @@
  * Cada navegador guarda un identificador de sesión; al entrar se "toma" la sesión y luego se
  * renueva cada minuto. Si el usuario ya está abierto en otro equipo, se rechaza la entrada.
  */
+import { CLAVE_TEMA } from "@/lib/temas";
 import { supabase } from "@/lib/supabase/client";
 
 const CLAVE = "erp.sesion";
@@ -72,6 +73,8 @@ export async function dejarSesion(): Promise<void> {
 
 /** Cierra la sesión de Supabase solo en este navegador (sin tocar la del otro equipo) */
 export async function salirLocal(): Promise<void> {
+  // el siguiente usuario del equipo no debe ver los colores del anterior
+  try { localStorage.removeItem(CLAVE_TEMA); document.documentElement.removeAttribute("style"); } catch { /* ignorar */ }
   await supabase().auth.signOut({ scope: "local" });
 }
 

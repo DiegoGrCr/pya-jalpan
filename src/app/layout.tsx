@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import RegistrarSW from "@/components/RegistrarSW";
 import { COLOR_TEMA, DESCRIPCION_SISTEMA, NOMBRE_SISTEMA } from "@/lib/marca";
+import { SCRIPT_TEMA } from "@/lib/temas";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -35,7 +36,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es-MX">
+    // suppressHydrationWarning: el script del <head> pone los colores del usuario en <html> antes de que cargue React
+    <html lang="es-MX" suppressHydrationWarning>
+      <head>
+        {/* Colores del usuario guardados en el equipo: se aplican antes de pintar para no ver el verde un momento */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >

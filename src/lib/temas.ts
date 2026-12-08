@@ -15,9 +15,20 @@ export const TEMAS: Record<string, { nombre: string; vars: Record<string, string
     "--menu": "#23272e", "--menu-texto": "#e2e5ea", "--menu-activo": "#323844", "--barra": "#1c1f24" } },
 };
 
-/** Aplica el tema al documento (o lo quita si es el normal). */
+/** Colores guardados en el equipo para pintarlos antes de que cargue la página (sin parpadeo verde). */
+export const CLAVE_TEMA = "tema-colores";
+
+/** Aplica el tema al documento (o lo quita si es el normal) y lo recuerda en el equipo. */
 export function aplicarTema(tema: string | null | undefined) {
   const raiz = document.documentElement;
   for (const t of Object.values(TEMAS)) for (const k of Object.keys(t.vars)) raiz.style.removeProperty(k);
-  for (const [k, v] of Object.entries(TEMAS[tema ?? ""]?.vars ?? {})) raiz.style.setProperty(k, v);
+  const vars = TEMAS[tema ?? ""]?.vars ?? {};
+  for (const [k, v] of Object.entries(vars)) raiz.style.setProperty(k, v);
+  try {
+    if (Object.keys(vars).length) localStorage.setItem(CLAVE_TEMA, JSON.stringify(vars));
+    else localStorage.removeItem(CLAVE_TEMA);
+  } catch { /* sin almacenamiento local: solo no se recuerda */ }
 }
+
+/** Script que va en el <head>: aplica los colores guardados antes de pintar. */
+export const SCRIPT_TEMA = `try{var t=JSON.parse(localStorage.getItem("${CLAVE_TEMA}")||"{}");for(var k in t)if(/^--[a-z-]+$/.test(k))document.documentElement.style.setProperty(k,String(t[k]))}catch(e){}`;
