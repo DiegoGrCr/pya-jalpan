@@ -141,6 +141,14 @@ export default function CorteCaja() {
   const [fechas, setFechas] = useState<{ desde: string; hasta: string } | null>(null);
   const [empresa, setEmpresa] = useState("");
   const [logo, setLogo] = useState<string | null>(null);
+  // Logo de la sucursal (0076); si no tiene, el de la empresa
+  const [logoSuc, setLogoSuc] = useState<string | null>(null);
+  useEffect(() => {
+    setLogoSuc(null);
+    if (!sucursal) return;
+    supabase().from("sucursales").select("logo").eq("id", sucursal).maybeSingle()
+      .then(({ data, error }: { data: unknown; error: unknown }) => { if (!error) setLogoSuc((data as { logo?: string | null } | null)?.logo ?? null); });
+  }, [sucursal]);
   const [yo, setYo] = useState("");
   useEffect(() => {
     cargarEmpresa().then((e) => { setEmpresa(e.nombre_emisor || e.razon_social || ""); setLogo(e.logos?.[0] ?? null); }).catch(() => {});
@@ -152,7 +160,7 @@ export default function CorteCaja() {
     })();
   }, []);
   // Recibo de retiro: dos copias iguales en una hoja
-  const imprimirRecibo = (x: Retiro) => imprimirHtml(htmlReciboRetiro(x, { empresa, logo }));
+  const imprimirRecibo = (x: Retiro) => imprimirHtml(htmlReciboRetiro(x, { empresa, logo: logoSuc ?? logo }));
 
   useEffect(() => {
     (async () => {
@@ -246,9 +254,9 @@ export default function CorteCaja() {
   };
 
   const sucNombre = () => { const x = sucursales.find((y) => y.id === sucursal); return x ? `${x.codigo} - ${x.nombre}` : ""; };
-  const datosDe = (c: Corte): DatosCorte => ({ titulo: `Corte de caja ${c.serie} ${c.folio}`, sucursal: sucNombre(), empresa,
+  const datosDe = (c: Corte): DatosCorte => ({ titulo: `Corte de caja ${c.serie} ${c.folio}`, sucursal: sucNombre(), empresa, logo: logoSuc ?? logo,
     realizo: c.usuario_id ? nombres[c.usuario_id] ?? "" : "", contado: Number(c.efectivo_contado), notas: c.notas });
-  const datosEnCurso = (): DatosCorte => ({ titulo: "Corte de caja (en curso)", sucursal: sucNombre(), empresa, contado: contado === "" ? null : Number(contado), notas });
+  const datosEnCurso = (): DatosCorte => ({ titulo: "Corte de caja (en curso)", sucursal: sucNombre(), empresa, logo: logoSuc ?? logo, contado: contado === "" ? null : Number(contado), notas });
   const archivo = (folio: string, hasta: string) => `Corte_${(sucursales.find((y) => y.id === sucursal)?.codigo ?? "")}_${folio}_${new Date(hasta).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" })}.xlsx`;
   const imprimir = (c: Corte) => imprimirCorte(c.resumen, datosDe(c));
 

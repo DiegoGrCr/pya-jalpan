@@ -2,11 +2,12 @@
 /**
  * Menús de la barra superior:
  *  · ＋ «Nuevo…»: atajos para crear lo más común desde cualquier pantalla (según el rol).
- *  · Círculo con iniciales «Mi cuenta»: quién eres, cambiar tu contraseña, tu color y cerrar sesión.
+ *  · Círculo con iniciales o foto «Mi cuenta»: quién eres, cambiar tu contraseña, tu foto, tu color y cerrar sesión.
  * Se cierran al tocar fuera o con Esc.
  */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { fotoPerfil } from "@/lib/imagenes";
 import { supabase } from "@/lib/supabase/client";
 import { TEMAS, aplicarTema } from "@/lib/temas";
 import { ROLES, type Rol } from "@/lib/usuarios";
@@ -69,6 +70,24 @@ export function MenuCuenta({ nombre, rol, onSalir }: { nombre: string; rol: Rol 
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const ref = useCerrarFuera(abierto, () => { setAbierto(false); setCambio(null); setMsg(null); });
+  // Foto de perfil (0076): se carga al entrar para mostrarla en el círculo
+  const [foto, setFoto] = useState<string | null>(null);
+  useEffect(() => {
+    (async () => {
+      const sb = supabase();
+      const { data: { user } } = await sb.auth.getUser();
+      if (!user) return;
+      const { data, error } = await sb.from("perfiles").select("foto").eq("user_id", user.id).maybeSingle();
+      if (!error) setFoto((data as { foto?: string | null } | null)?.foto ?? null);
+    })();
+  }, []);
+  const cambiarFoto = async (nueva: string | null) => {
+    if (!datos) return;
+    setMsg(null);
+    const { error } = await supabase().rpc("cambiar_foto_usuario", { p: { user_id: datos.id, foto: nueva } });
+    if (error) setMsg({ tipo: "error", texto: /cambiar_foto_usuario/.test(error.message) ? "Falta ejecutar la migración 20261208000076_logo_sucursal_foto_usuario.sql en Supabase." : error.message });
+    else { setFoto(nueva); setMsg({ tipo: "ok", texto: nueva ? "Foto guardada." : "Foto quitada." }); }
+  };
 
   useEffect(() => {
     if (!abierto || datos) return;
@@ -125,8 +144,8 @@ export function MenuCuenta({ nombre, rol, onSalir }: { nombre: string; rol: Rol 
   return (
     <div className="relative" ref={ref}>
       <button onClick={() => setAbierto((v) => !v)} title="Mi cuenta" aria-haspopup="menu" aria-expanded={abierto}
-        className="w-8 h-8 rounded-full grid place-items-center text-sm font-semibold" style={{ background: "var(--acento)" }}>
-        {iniciales || "?"}
+        className="w-8 h-8 rounded-full grid place-items-center text-sm font-semibold overflow-hidden" style={{ background: "var(--acento)" }}>
+        {foto ? <img src={foto} alt="" className="w-full h-full object-cover" /> : iniciales || "?"}
       </button>
       {abierto && (
         <div className={`${caja} w-72`} role="menu">
@@ -156,6 +175,19 @@ export function MenuCuenta({ nombre, rol, onSalir }: { nombre: string; rol: Rol 
           ) : (
             <button className={opcion} onClick={() => { setCambio({ actual: "", nueva: "", repetir: "" }); setMsg(null); }}>Cambiar mi contraseña</button>
           )}
+
+          <div className="px-3 py-2 flex items-center gap-2 text-xs">
+            <span className="shrink-0">Mi foto</span>
+            {foto && <img src={foto} alt="" className="w-8 h-8 rounded-full object-cover" />}
+            <label className={`underline ${datos ? "cursor-pointer" : "opacity-50"}`}>{foto ? "Cambiar" : "Subir foto"}
+              <input type="file" accept="image/*" className="hidden" disabled={!datos} onChange={async (e) => {
+                const f = e.target.files?.[0]; e.target.value = "";
+                if (!f) return;
+                try { await cambiarFoto(await fotoPerfil(f)); } catch (er) { setMsg({ tipo: "error", texto: er instanceof Error ? er.message : String(er) }); }
+              }} />
+            </label>
+            {foto && <button className="underline text-red-700" onClick={() => cambiarFoto(null)}>Quitar</button>}
+          </div>
 
           <div className="px-3 py-2 flex items-center gap-2">
             <span className="text-xs shrink-0">Mi color</span>

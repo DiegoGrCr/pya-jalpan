@@ -74,7 +74,7 @@ export function cuadreEfectivo(r: Resumen, contado?: number | null): LineaCuadre
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-MX", { timeZone: "America/Mexico_City", day: "2-digit", month: "short", year: "numeric" });
 
-export interface DatosCorte { titulo: string; sucursal: string; empresa?: string; realizo?: string; contado?: number | null; notas?: string | null }
+export interface DatosCorte { titulo: string; sucursal: string; empresa?: string; logo?: string | null; realizo?: string; contado?: number | null; notas?: string | null }
 
 /** Hoja imprimible del corte */
 export function htmlCorte(r: Resumen, d: DatosCorte): string {
@@ -102,7 +102,7 @@ export function htmlCorte(r: Resumen, d: DatosCorte): string {
     .f td{font-weight:bold;font-size:12px;border-top:1.5px solid #1d2b2a}.det{font-size:9.5px;color:#5b6b69}
     .firmas{display:flex;gap:60px;margin-top:50px}.firmas div{flex:1;border-top:1px solid #1d2b2a;text-align:center;padding-top:4px}
     .tenue{color:#5b6b69}</style></head><body>
-    <div class="enc"><div><h1>${esc(d.titulo)}</h1><div>${esc(d.empresa ?? "")}${d.empresa ? " · " : ""}${esc(d.sucursal)}</div></div>
+    <div class="enc"><div style="display:flex;gap:12px;align-items:center">${d.logo ? `<img src="${esc(d.logo)}" alt="" style="max-height:48px;max-width:150px">` : ""}<div><h1>${esc(d.titulo)}</h1><div>${esc(d.empresa ?? "")}${d.empresa ? " · " : ""}${esc(d.sucursal)}</div></div></div>
       <div class="r">Del ${fechaMx(r.desde)}<br>al ${fechaMx(r.hasta)}${d.realizo ? `<br><span class="tenue">Realizó: ${esc(d.realizo)}</span>` : ""}</div></div>
     <h2>Ventas</h2>
     <table><thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th class="r">Efectivo</th><th class="r">Tarjeta</th><th class="r">Transferencia</th><th class="r">Otro</th><th class="r">Total</th><th>Estatus</th></tr></thead>
@@ -127,10 +127,7 @@ export function htmlCorte(r: Resumen, d: DatosCorte): string {
 
 /** Abre la hoja del corte en una ventana e imprime */
 export function imprimirCorte(r: Resumen, d: DatosCorte) {
-  const w = window.open("", "_blank", "width=900,height=1000");
-  if (!w) return;
-  w.document.write(htmlCorte(r, d)); w.document.close(); w.focus();
-  setTimeout(() => w.print(), 300);
+  imprimirHtml(htmlCorte(r, d));
 }
 
 /** Excel del corte (ventas + cuadre), para mandar a la contadora */

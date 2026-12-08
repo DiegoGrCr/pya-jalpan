@@ -2,6 +2,7 @@
 /** Configuración > Sucursales: alta de sucursales (con almacén, caja y series) y almacenes adicionales. */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { imagenComoDataUrl } from "@/lib/imagenes";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { USUARIO_VALIDO } from "@/lib/usuarios";
 import { BotonAccion } from "@/components/Iconos";
@@ -11,6 +12,7 @@ interface Sucursal {
   id: string; codigo: string; nombre: string; cp_expedicion: string | null; activa: boolean; almacenes: Almacen[];
   series: { tipo_documento: string; prefijo: string; siguiente: number; activa: boolean }[];
   almacen_predeterminado_id?: string | null;
+  logo?: string | null;
 }
 
 interface UsuarioSuc { user_id: string; usuario: string | null; nombre: string; activo: boolean; usuario_sucursales: { sucursal_id: string }[] }
@@ -43,13 +45,16 @@ export default function Sucursales() {
       const consulta = (extra: string) => sb.from("sucursales")
         .select(`id, codigo, nombre, cp_expedicion, activa, almacenes!almacenes_sucursal_id_fkey(id, nombre, multisucursal, activo), series(tipo_documento, prefijo, siguiente, activa)${extra}`).order("codigo");
       const [primera, perm, us, prop] = await Promise.all([
-        consulta(", almacen_predeterminado_id"),
+        consulta(", almacen_predeterminado_id, logo"),
         sb.rpc("tiene_permiso", { p_permiso: "administrar" }),
         sb.from("perfiles").select("user_id, usuario, nombre, activo, usuario_sucursales(sucursal_id)").order("nombre"),
         sb.rpc("es_propietario"),
       ]);
-      // Compatibilidad: sin la migración 0029 no existe almacen_predeterminado_id
-      const { data, error } = primera.error ? await consulta("") : primera;
+      // Compatibilidad: sin la migración 0076 no existe sucursales.logo; sin la 0029, almacen_predeterminado_id
+      let res = primera;
+      if (res.error) res = await consulta(", almacen_predeterminado_id");
+      if (res.error) res = await consulta("");
+      const { data, error } = res;
       if (error) throw error;
       setLista((data ?? []) as Sucursal[]);
       setAdmin(perm.data === true);
@@ -77,6 +82,19 @@ export default function Sucursales() {
       setMsg({ tipo: "ok", texto: `${s.nombre}: la próxima ${tipo === "venta" ? "remisión" : "cotización"} será ${folio.prefijo.toUpperCase()} ${folio.siguiente}.` });
       await cargar();
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setGuardando(false); }
+  };
+
+  // Logo de la sucursal (0076): corte de caja y recibo de retiro
+  const guardarLogo = async (s: Sucursal, logo: string | null) => {
+    if (logo === null && s.logo && !window.confirm(`¿Quitar el logo de ${s.nombre}? El corte usará el de la empresa.`)) return;
+    setMsg(null);
+    const { error } = await supabase().rpc("guardar_logo_sucursal", { p: { sucursal_id: s.id, logo } });
+    if (error) {
+      setMsg({ tipo: "error", texto: /guardar_logo_sucursal/.test(error.message) ? "Falta ejecutar la migración 20261208000076_logo_sucursal_foto_usuario.sql en Supabase." : mensajeError(error) });
+      return;
+    }
+    setMsg({ tipo: "ok", texto: logo ? `Logo de ${s.nombre} guardado.` : `Logo de ${s.nombre} quitado.` });
+    await cargar();
   };
 
   const crear = async (e: React.FormEvent) => {
@@ -229,6 +247,19 @@ export default function Sucursales() {
                   <span className="inline-flex items-center gap-2">{s.nombre}
                     {admin && <BotonAccion tipo="editar" titulo={`Cambiar nombre de ${s.nombre}`} onClick={() => setEditSuc({ id: s.id, nombre: s.nombre, cp: s.cp_expedicion ?? "" })} />}
                   </span>
+                  <div className="flex items-center gap-2 mt-1 text-xs">
+                    {s.logo && <img src={s.logo} alt={`Logo de ${s.nombre}`} className="h-8 max-w-[90px] object-contain border rounded bg-white" />}
+                    {admin && (<>
+                      <label className="underline cursor-pointer" title="Sale en la impresión del corte de caja y en el recibo de retiro">
+                        {s.logo ? "Cambiar logo" : "+ Logo del corte"}
+                        <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
+                          const f = e.target.files?.[0]; e.target.value = "";
+                          if (f) guardarLogo(s, await imagenComoDataUrl(f, 480, 240, 450_000).catch((er) => { setMsg({ tipo: "error", texto: mensajeError(er) }); return null; }));
+                        }} />
+                      </label>
+                      {s.logo && <button className="underline text-[var(--peligro)]" onClick={() => guardarLogo(s, null)}>Quitar</button>}
+                    </>)}
+                  </div>
                 </td>
                 <td className="py-2">{s.cp_expedicion ?? "—"}</td>
                 </>)}
