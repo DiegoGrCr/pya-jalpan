@@ -17,6 +17,7 @@ import { EsqueletoFicha } from "@/components/Esqueleto";
 
 type Formato = "carta" | "ticket80" | "ticket58";
 const CLAVE_TICKET = "formato-ticket";
+const FORMAS_CAMBIABLES = ["efectivo", "tarjeta_debito", "tarjeta_credito", "transferencia"];
 
 export default function DetalleVenta() {
   const { id } = useParams<{ id: string }>();
@@ -52,6 +53,8 @@ export default function DetalleVenta() {
   const [buscaCli, setBuscaCli] = useState<{ texto: string; lista: { id: string; nombre: string; telefono: string | null }[]; nuevo: { nombre: string; telefono: string } | null }>({ texto: "", lista: [], nuevo: null });
   const [cancelacion, setCancelacion] = useState<{ motivo: string; detalle: string } | null>(null);
   const [pago, setPago] = useState<{ clave: string; forma: string; importe: string; referencia: string; comentarios: string } | null>(null);
+  // Corregir la forma de un pago ya registrado (0074)
+  const [cambioForma, setCambioForma] = useState<{ id: string; antes: string; forma: string; referencia: string; importe: string } | null>(null);
 
   // Cierra el menú de acciones al hacer clic fuera
   useEffect(() => {
@@ -287,6 +290,21 @@ export default function DetalleVenta() {
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setTrabajando(false); }
   };
 
+  const guardarCambioForma = async () => {
+    if (!cambioForma) return;
+    setTrabajando(true);
+    try {
+      const { error } = await supabase().rpc("corregir_forma_pago", { p: { pago_id: cambioForma.id, forma: cambioForma.forma, referencia: cambioForma.referencia || null } });
+      if (error) {
+        if (/corregir_forma_pago/.test(error.message)) throw new Error("Falta ejecutar la migración 20261208000074_corregir_forma_pago.sql en Supabase.");
+        throw error;
+      }
+      setCambioForma(null);
+      setMsg({ tipo: "ok", texto: `Forma de pago cambiada a ${FORMAS_PAGO[cambioForma.forma] ?? cambioForma.forma}.` });
+      await recargar();
+    } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setTrabajando(false); }
+  };
+
   // Atajos: Ctrl+P imprimir, F2 nueva venta
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -486,6 +504,7 @@ export default function DetalleVenta() {
                         : h.accion === "cerrar" ? "Cerró la venta"
                         : h.accion === "devolucion" ? `Registró una devolución de ${mxn(d.importe ?? 0)} (${d.motivo ?? ""})`
                         : h.accion === "cancelar" ? `Canceló la venta${d.motivo ? `: ${d.motivo}` : ""}`
+                        : h.accion === "forma_pago" ? `Cambió la forma de un pago de ${mxn(d.importe ?? 0)}: ${FORMAS_PAGO[(h.detalle.antes as { forma?: string } | null)?.forma ?? ""] ?? ""} → ${FORMAS_PAGO[d.forma ?? ""] ?? d.forma}`
                         : h.accion === "pago" ? `Registró un pago de ${mxn(d.importe ?? 0)} (${FORMAS_PAGO[d.forma ?? ""] ?? d.forma})`
                         : h.accion === "insert" || h.accion === "crear" ? "Creó la venta" : h.accion;
                       return <li key={i} className="border-b border-[var(--borde)] pb-2"><span className="text-[var(--tenue)]">{fechaMx(h.fecha)} · {h.usuario || "—"}</span><div>{texto}</div></li>;
@@ -495,12 +514,14 @@ export default function DetalleVenta() {
           ) : (
             <table className="w-full max-w-2xl">
               <thead style={{ color: "var(--acento)" }}>
-                <tr className="text-left border-b border-[var(--borde)]"><th className="py-1 font-normal">Fecha</th><th className="font-normal">Forma de pago</th><th className="font-normal">Referencia</th><th className="font-normal text-right">Importe</th></tr>
+                <tr className="text-left border-b border-[var(--borde)]"><th className="py-1 font-normal">Fecha</th><th className="font-normal">Forma de pago</th><th className="font-normal">Referencia</th><th className="font-normal text-right">Importe</th><th /></tr>
               </thead>
               <tbody>
                 {v.pagos.length ? v.pagos.map((p, i) => (
                   <tr key={i} className="border-b border-[var(--borde)]">
                     <td className="py-1.5 pr-3 whitespace-nowrap">{p.fecha ? fechaMx(p.fecha) : ""}</td><td className="pr-3">{FORMAS_PAGO[p.forma] ?? p.forma}</td><td className="pr-3">{p.referencia ?? ""}</td><td className="text-right">{fmtImporte(p.importe)}</td>
+                    <td className="text-right pl-3">{p.id && !cancelada && !v.factura_uuid && FORMAS_CAMBIABLES.includes(p.forma) && (
+                      <button className="underline text-xs" onClick={() => setCambioForma({ id: p.id!, antes: p.forma, forma: p.forma, referencia: p.referencia ?? "", importe: p.importe })}>Cambiar forma</button>)}</td>
                   </tr>
                 )) : null}
                 {devoluciones.map((d, i) => (
@@ -669,6 +690,28 @@ export default function DetalleVenta() {
             <button className="btn-primario" disabled={trabajando || !devolucion.motivo || !renglones.some((rg) => cantDevuelta(rg, devolucion.cantidades) > 0)
               || (devolucion.destino === "saldo_favor" && v.cliente.es_publico_general && !devolucion.cliente && !(Number(v.saldo) > 0))}
               onClick={guardarDevolucion}>{trabajando ? "Guardando…" : "Registrar devolución"}</button>
+          </div>
+        </Ventana>
+      )}
+
+      {cambioForma && (
+        <Ventana titulo="Cambiar forma de pago" onCerrar={() => setCambioForma(null)}>
+          <p className="text-sm text-[var(--tenue)]">Para corregir un error de captura. El importe ({mxn(cambioForma.importe)}) no cambia y el corte de caja se ajusta solo.
+            No se puede si el pago ya entró en un corte cerrado o si la venta tiene devoluciones de dinero.</p>
+          <div className="grid gap-3 sm:grid-cols-2 mt-3">
+            <label>Antes<input className="campo" readOnly value={FORMAS_PAGO[cambioForma.antes] ?? cambioForma.antes} /></label>
+            <label>Ahora
+              <select className="campo" autoFocus value={cambioForma.forma} onChange={(e) => setCambioForma({ ...cambioForma, forma: e.target.value })}>
+                {FORMAS_CAMBIABLES.map((f) => <option key={f} value={f}>{FORMAS_PAGO[f]}</option>)}
+              </select>
+            </label>
+            <label className="sm:col-span-2">Referencia
+              <input className="campo" placeholder="Folio de transferencia, últimos 4 dígitos…" value={cambioForma.referencia} onChange={(e) => setCambioForma({ ...cambioForma, referencia: e.target.value })} />
+            </label>
+          </div>
+          <div className="flex justify-end gap-3 mt-4">
+            <button className="px-4 py-2 rounded border border-[var(--borde)]" onClick={() => setCambioForma(null)}>Cancelar</button>
+            <button className="btn-primario" disabled={trabajando || cambioForma.forma === cambioForma.antes} onClick={guardarCambioForma}>{trabajando ? "Guardando…" : "Guardar"}</button>
           </div>
         </Ventana>
       )}
