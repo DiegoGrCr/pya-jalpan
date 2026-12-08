@@ -151,7 +151,7 @@ export default function CorteCaja() {
       setYo((data as { nombre?: string } | null)?.nombre ?? "");
     })();
   }, []);
-  // Recibo de retiro: dos tantos en una hoja (sucursal y contadora)
+  // Recibo de retiro: dos copias iguales en una hoja
   const imprimirRecibo = (x: Retiro) => imprimirHtml(htmlReciboRetiro(x, { empresa, logo, sucursal: sucNombre() }));
 
   useEffect(() => {
@@ -448,7 +448,7 @@ export default function CorteCaja() {
               ? "Algo que se pagó con dinero de la sucursal. Si fue en efectivo, se descuenta del efectivo esperado en caja."
               : retiro.tipo === "devolucion"
                 ? "Dinero que se le regresa a un cliente por una nota que no está en el sistema (p. ej. del sistema anterior) o por un producto sin registrar. Si fue en efectivo, se descuenta del efectivo esperado en caja. No mueve inventario: si el producto está registrado y regresa al almacén, haz además un ajuste de inventario."
-                : "Dinero que sale de la caja sin ser un gasto (depósito al banco, entrega al dueño). Al registrarlo se imprime el recibo: una hoja con dos tantos, uno para la sucursal y otro para la contadora."}</p>
+                : "Dinero que sale de la caja sin ser un gasto (depósito al banco, entrega al dueño). Al registrarlo se imprime el recibo: una hoja con dos copias iguales para cortar."}</p>
             <div className="grid gap-3 mt-3 sm:grid-cols-2">
               <label>Importe<input className="campo" inputMode="decimal" autoFocus value={retiro.importe} onChange={(e) => setRetiro({ ...retiro, importe: e.target.value })} /></label>
               {retiro.tipo === "gasto" && (

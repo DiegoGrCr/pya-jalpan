@@ -182,17 +182,17 @@ export async function excelCorte(r: Resumen, d: DatosCorte, archivo: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** Recibo de retiro de efectivo: una hoja carta con dos tantos iguales (sucursal y contadora) para cortar. */
+/** Recibo de retiro de efectivo: una hoja carta con dos tantos iguales para cortar (uno se queda, otro va a la contadora). */
 export interface DatosRecibo { empresa: string; logo?: string | null; sucursal: string }
 export function htmlReciboRetiro(x: Retiro, d: DatosRecibo): string {
   const [anio, mes, dia] = new Date(x.fecha).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }).split("-");
   // retiros anteriores a 0075 no tienen folio: se usa un código corto
   const folio = x.folio ? `${x.serie ?? ""} ${x.folio}`.trim() : x.id.slice(0, 8).toUpperCase();
   const campo = (etq: string, valor: string, clase = "") => `<div class="campo ${clase}"><span>${etq}</span><div class="val">${valor || "&nbsp;"}</div></div>`;
-  const tanto = (para: string) => `<section class="recibo">
+  const tanto = () => `<section class="recibo">
     <div class="enc">
       <div class="emp">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : ""}<div><b>${esc(d.empresa)}</b><div>${esc(d.sucursal)}</div></div></div>
-      <div class="der"><h1>Recibo de retiro de efectivo</h1><div class="para">${esc(para)}</div></div>
+      <div class="der"><h1>Recibo de retiro de efectivo</h1></div>
     </div>
     <div class="fila">
       <div class="caja"><span>Folio</span><b>${esc(folio)}</b></div>
@@ -215,14 +215,13 @@ export function htmlReciboRetiro(x: Retiro, d: DatosRecibo): string {
     .enc{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0f766e;padding-bottom:3mm}
     .emp{display:flex;gap:10px;align-items:center}.emp img{max-height:16mm;max-width:40mm}.emp b{font-size:14px}
     .der{text-align:right}h1{font-size:16px;margin:0;color:#0f766e;text-transform:uppercase;letter-spacing:.03em}
-    .para{display:inline-block;margin-top:4px;padding:2px 8px;border:1.5px solid #0f766e;border-radius:4px;font-weight:bold;color:#0f766e;font-size:11px;text-transform:uppercase}
     span{display:block;font-size:9.5px;text-transform:uppercase;color:#5b6b69;letter-spacing:.05em}
     .fila{display:flex;gap:3mm}.caja{border:1px solid #9fb3b0;border-radius:4px;padding:2mm 3mm;min-width:16mm;text-align:center}.caja b{font-size:14px}
     .caja.monto{margin-left:auto;min-width:45mm}.caja.monto b{font-size:20px}
     .campo{display:flex;align-items:flex-end;gap:3mm}.campo span{white-space:nowrap;padding-bottom:2px;font-weight:bold;color:#1d2b2a}
     .campo .val{flex:1;border-bottom:1px solid #1d2b2a;min-height:7mm;padding:0 2mm 2px;font-size:13px}
     .firmas{margin-top:auto;display:grid;grid-template-columns:1.3fr 1fr;gap:10mm}.firmas .val{min-height:14mm}
-  </style></head><body><div class="hoja">${tanto("Tanto para la sucursal")}<div class="corte"><span>✂</span></div>${tanto("Tanto para la contadora")}</div></body></html>`;
+  </style></head><body><div class="hoja">${tanto()}<div class="corte"><span>✂</span></div>${tanto()}</div></body></html>`;
 }
 
 /** Imprime en un marco oculto (no lo bloquea el navegador aunque se llame después de guardar). */
