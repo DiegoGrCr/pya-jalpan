@@ -55,6 +55,8 @@ export default function Inicio() {
   const [catTop, setCatTop] = useState("");
   const [categoriasLista, setCategoriasLista] = useState<{ id: string; nombre: string }[]>([]);
   const [cargando, setCargando] = useState(true);
+  // Dinero físico por mes (0078); null = falta la migración y se usa lo cobrado en todas las formas
+  const [efectivo, setEfectivo] = useState<{ mes: string; entro: number; devuelto: number; gastado: number; retirado: number }[] | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,6 +76,8 @@ export default function Inicio() {
       }
       const tb = data as Tablero;
       setT(tb);
+      const ef = await supabase().rpc("efectivo_mes", { p: { sucursal_id: sucursal || null } });
+      setEfectivo(ef.error ? null : ef.data as { mes: string; entro: number; devuelto: number; gastado: number; retirado: number }[]);
       const ids = tb.vendedores.map((x) => x.vendedor_id ?? "").filter(Boolean);
       if (ids.length) setNombres(await nombresUsuarios(ids));
     } catch (e) { setMsg(mensajeError(e)); } finally { setCargando(false); }
@@ -85,9 +89,15 @@ export default function Inicio() {
 
   const ventasMes = useMemo(() => (t?.ventas_mes ?? []).slice(-meses).map((m) => ({
     etiqueta: mesCorto(m.mes), valor: Number(m.total), detalle: `${m.ventas} venta${m.ventas === 1 ? "" : "s"}` })), [t, meses]);
-  const flujoMes = useMemo(() => (t?.cobros_mes ?? []).slice(-mesesFlujo).map((m) => ({
-    etiqueta: mesCorto(m.mes), valor: Number(m.cobrado) - Number(m.devuelto),
-    detalle: Number(m.devuelto) > 0 ? `Cobrado ${$(m.cobrado)} · devuelto ${$(m.devuelto)}` : undefined })), [t, mesesFlujo]);
+  // Efectivo (dinero físico): entró − devoluciones en efectivo − gastos en efectivo; los retiros se ven en el detalle
+  const flujoMes = useMemo(() => efectivo
+    ? efectivo.slice(-mesesFlujo).map((m) => ({
+        etiqueta: mesCorto(m.mes), valor: Number(m.entro) - Number(m.devuelto) - Number(m.gastado),
+        detalle: [`Entró ${$(m.entro)}`, Number(m.devuelto) > 0 && `devuelto ${$(m.devuelto)}`, Number(m.gastado) > 0 && `gastos ${$(m.gastado)}`,
+          Number(m.retirado) > 0 && `retirado de caja ${$(m.retirado)}`].filter(Boolean).join(" · ") }))
+    : (t?.cobros_mes ?? []).slice(-mesesFlujo).map((m) => ({
+        etiqueta: mesCorto(m.mes), valor: Number(m.cobrado) - Number(m.devuelto),
+        detalle: Number(m.devuelto) > 0 ? `Cobrado ${$(m.cobrado)} · devuelto ${$(m.devuelto)}` : undefined })), [t, efectivo, mesesFlujo]);
   const sumaVentas = ventasMes.reduce((s, x) => s + x.valor, 0);
   const sumaFlujo = flujoMes.reduce((s, x) => s + x.valor, 0);
 
@@ -156,11 +166,13 @@ export default function Inicio() {
               </div>
               <div>
                 <div className="flex flex-wrap justify-between items-center gap-2 mb-1">
-                  <h2 className="text-lg">Histórico de flujo de efectivo <span className="font-semibold">{$(sumaFlujo)}</span></h2>
+                  <h2 className="text-lg">{efectivo ? "Histórico de efectivo" : "Histórico de flujo de efectivo"} <span className="font-semibold">{$(sumaFlujo)}</span></h2>
                   <Rango valor={mesesFlujo} set={setMesesFlujo} />
                 </div>
-                <GraficaBarras titulo="Cobrado menos devoluciones por mes" datos={flujoMes} formato={$} />
-                <p className="text-xs text-[var(--tenue)]">Lo cobrado en cada mes (pagos y abonos) menos las devoluciones de dinero.</p>
+                <GraficaBarras titulo={efectivo ? "Efectivo por mes" : "Cobrado menos devoluciones por mes"} datos={flujoMes} formato={$} />
+                <p className="text-xs text-[var(--tenue)]">{efectivo
+                  ? "Solo dinero físico: lo que entró en efectivo (ventas, apartados y abonos) menos devoluciones y gastos pagados en efectivo. Tarjetas y transferencias no cuentan. Los retiros de caja se ven al pasar el puntero; no se restan porque el dinero sigue siendo del negocio."
+                  : "Lo cobrado en cada mes en todas las formas de pago menos las devoluciones. Para ver solo efectivo ejecuta la migración 20261208000078_efectivo_mes.sql en Supabase."}</p>
               </div>
               <div className="grid gap-6 md:grid-cols-2">
                 <div>
