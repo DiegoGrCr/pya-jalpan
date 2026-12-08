@@ -191,7 +191,7 @@ export function htmlReciboRetiro(x: Retiro, d: DatosRecibo): string {
   const campo = (etq: string, valor: string, clase = "") => `<div class="campo ${clase}"><span>${etq}</span><div class="val">${valor || "&nbsp;"}</div></div>`;
   const tanto = () => `<section class="recibo">
     <div class="enc">
-      <div class="emp">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : ""}<b>${esc(d.empresa)}</b></div>
+      <div class="emp">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : `<b>${esc(d.empresa)}</b>`}</div>
       <div class="der"><h1>Recibo de retiro de efectivo</h1></div>
     </div>
     <div class="fila">
