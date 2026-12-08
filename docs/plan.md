@@ -103,6 +103,6 @@ Se dejan al final, después de terminar la operación diaria:
 Ver preguntas P3–P50 en `referencia/inventario-funcional.md`. Las que más afectan lo construido: **P39** (decimales), **P42** (cobro inmediato), **P43** (IVA en precios), **P44** (usuarios por persona), **P47–P50** (hoja de Google y su enlace).
 
 ## 7. Marca (27-nov-2026)
-- Nombre: **Cubo** — como el logotipo (cubo de tres caras: inventario, ventas y finanzas en un solo sistema). Independiente del giro de la empresa. Se descartó «Triedro» por difícil.
+- Nombre: **PyA Jalpan** (8-dic-2026; antes «Cubo»). Logotipo: cuatro azulejos con junta en diagonal, como un piso.
 - Revisión: no se encontró un software llamado «Cubo ERP» (hay nombres parecidos: Cubicornio, Cubic ERP, Cubbo). Dominios libres al 27-nov-2026: cuboerp.app y cuboerp.net (cubo.com/.app/.net ya están registrados). Al ser palabra común, la marca conviene registrarla como «Cubo» + logotipo (diseño), clases 9 y 42; antes, buscar en el IMPI (MARCia).
 - El nombre se puede cambiar sin tocar código con `NEXT_PUBLIC_NOMBRE_SISTEMA`.

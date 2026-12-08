@@ -3,7 +3,7 @@
  * - Pantallas: siempre desde la red (los datos deben estar al día); sin conexión se muestra /offline.html.
  * - Nunca guarda datos: las llamadas a la base de datos (Supabase) y /api no pasan por la caché.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const ESTATICOS = `estaticos-${VERSION}`;
 const PRECARGA = ["/offline.html", "/logo.svg", "/icons/icon-192.png"];
 

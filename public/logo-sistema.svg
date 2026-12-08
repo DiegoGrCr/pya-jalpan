@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="56 56 400 400" role="img" aria-label="Logotipo">
+    <!-- Cuatro azulejos con junta, colocados en diagonal como un piso -->
+    <g transform="rotate(45 256 256)">
+      <rect x="123" y="123" width="125" height="125" rx="14" fill="#ffffff"/>
+      <rect x="264" y="123" width="125" height="125" rx="14" fill="#2dd4bf"/>
+      <rect x="123" y="264" width="125" height="125" rx="14" fill="#ccfbf1"/>
+      <rect x="264" y="264" width="125" height="125" rx="14" fill="#ffffff"/>
+      <rect x="296" y="155" width="61" height="61" rx="8" fill="none" stroke="#ffffff" stroke-width="10"/>
+      <rect x="155" y="296" width="61" height="61" rx="8" fill="none" stroke="#2dd4bf" stroke-width="10"/>
+    </g>
+</svg>
