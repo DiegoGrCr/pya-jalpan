@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase/client";
 import { NOMBRE_SISTEMA } from "@/lib/marca";
 import IconoDeMenu, { type IconoMenu } from "@/components/IconosMenu";
 import { MenuCuenta, MenuNuevo } from "@/components/MenusEncabezado";
+import CamposDecimales from "@/components/CamposDecimales";
 import type { Rol } from "@/lib/usuarios";
 import { LATIDO_MS, dejarSesion, latirSesion, salirLocal } from "@/lib/sesion";
 
@@ -176,6 +177,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col">
+      <CamposDecimales />
       <header className="h-12 flex items-center gap-3 px-3 text-white" style={{ background: "var(--barra)" }}>
         <button className="sm:hidden text-xl relative" onClick={() => setMenuMovil((v) => !v)} aria-label={pendientesAgenda > 0 ? `Menú (Agenda: ${textoAvisoAgenda})` : "Menú"}>☰
           {pendientesAgenda + noLeidosChat > 0 && <span className="absolute -top-1 -right-2 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-4 text-center">{pendientesAgenda + noLeidosChat}</span>}</button>
