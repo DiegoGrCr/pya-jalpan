@@ -160,7 +160,21 @@ export default function CorteCaja() {
     })();
   }, []);
   // Recibo de retiro: dos copias iguales en una hoja
-  const imprimirRecibo = (x: Retiro) => imprimirHtml(htmlReciboRetiro(x, { empresa, logo: logoSuc ?? logo }));
+  // Logo del recibo: la foto de perfil de quien registró el retiro (ahí cada quien pone su logo);
+  // si no tiene, el logo de la sucursal y si no, el de la empresa
+  const imprimirRecibo = async (x: Retiro) => {
+    let foto: string | null = null;
+    try {
+      const sb = supabase();
+      const { data: r } = await sb.from("retiros_caja").select("usuario_id").eq("id", x.id).maybeSingle();
+      const uid = (r as { usuario_id?: string | null } | null)?.usuario_id;
+      if (uid) {
+        const { data: pf, error } = await sb.from("perfiles").select("foto").eq("user_id", uid).maybeSingle();
+        if (!error) foto = (pf as { foto?: string | null } | null)?.foto ?? null;
+      }
+    } catch { /* sin foto: se usa el logo de la sucursal o de la empresa */ }
+    imprimirHtml(htmlReciboRetiro(x, { empresa, logo: foto ?? logoSuc ?? logo }));
+  };
 
   useEffect(() => {
     (async () => {
