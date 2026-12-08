@@ -425,7 +425,9 @@ export default function CorteCaja() {
                       <TablaFormas titulo="Entradas" lineas={c.resumen.entradas} signo="+" />
                       <TablaFormas titulo="Devoluciones de dinero" lineas={c.resumen.salidas} signo="−" />
                       {!!c.resumen.gastos?.length && <div className="text-sm">Gastos: {c.resumen.gastos.map((x) => `${x.categoria} · ${x.concepto} ${$(x.importe)} (${FORMAS_PAGO[x.forma] ?? x.forma})`).join(" · ")}</div>}
-                      <div className="text-sm">Retiros: {c.resumen.retiros.length ? c.resumen.retiros.map((x) => `${x.concepto} ${$(x.importe)}`).join(" · ") : "ninguno"}</div>
+                      <div className="text-sm">Retiros: {c.resumen.retiros.length ? c.resumen.retiros.map((x, i) => (
+                        <span key={x.id}>{i > 0 && " · "}{fechaMx(x.fecha)} {x.concepto} {$(x.importe)}{" "}
+                          <button className="underline text-xs" onClick={() => imprimirRecibo(x)}>Imprimir recibo</button></span>)) : "ninguno"}</div>
                       {c.notas && <div className="text-sm">Notas: {c.notas}</div>}
                     </div>
                   </td></tr>
