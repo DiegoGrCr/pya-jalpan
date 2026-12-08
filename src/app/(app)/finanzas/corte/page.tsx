@@ -13,6 +13,9 @@ import { $, AVISO_SIN_VENTAS, FORMAS, cuadreEfectivo, estatusCorte, excelCorte, 
 import { CATEGORIAS_GASTO, FORMAS_GASTO } from "@/lib/gastos";
 import { EsqueletoTabla } from "@/components/Esqueleto";
 
+type TipoMov = "retiro" | "gasto" | "devolucion";
+const TITULO_MOV: Record<TipoMov, string> = { retiro: "Registrar retiro de efectivo", gasto: "Registrar gasto", devolucion: "Registrar devolución sin venta" };
+
 interface Corte {
   id: string; serie: string; folio: number; desde: string; hasta: string; total_general: string; efectivo_esperado: string;
   efectivo_contado: string; diferencia: string; notas: string | null; usuario_id: string | null; resumen: Resumen;
@@ -123,11 +126,14 @@ export default function CorteCaja() {
   const [nombres, setNombres] = useState<Record<string, string>>({});
   const [contado, setContado] = useState("");
   const [notas, setNotas] = useState("");
-  const [retiro, setRetiro] = useState<{ clave: string; tipo: "retiro" | "gasto"; importe: string; concepto: string;
-    categoria: string; forma: string; proveedor: string; fecha: string; conFactura?: boolean; folio?: string } | null>(null);
-  const nuevoMov = (tipo: "retiro" | "gasto") => setRetiro({ clave: crypto.randomUUID(), tipo, importe: "", concepto: "", categoria: "", forma: "efectivo", proveedor: "",
+  const [retiro, setRetiro] = useState<{ clave: string; tipo: TipoMov; importe: string; concepto: string;
+    categoria: string; forma: string; proveedor: string; fecha: string; conFactura?: boolean; folio?: string; referencia?: string; cliente?: string } | null>(null);
+  const nuevoMov = (tipo: TipoMov) => setRetiro({ clave: crypto.randomUUID(), tipo, importe: "", concepto: "", categoria: "", forma: "efectivo", proveedor: "",
     fecha: new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }) });
   const [abierto, setAbierto] = useState<string | null>(null);
+  // Devolución sin venta (0073): solo con el permiso devolucion_sin_venta (administrador y gerente)
+  const [puedeDevolver, setPuedeDevolver] = useState(false);
+  useEffect(() => { supabase().rpc("tiene_permiso", { p_permiso: "devolucion_sin_venta" }).then(({ data }: { data: unknown }) => setPuedeDevolver(data === true)); }, []);
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const [clave, setClave] = useState(() => crypto.randomUUID());
@@ -186,7 +192,9 @@ export default function CorteCaja() {
     try {
       const hoyMx = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
       const base = { idempotency_key: retiro.clave, sucursal_id: sucursal, importe: retiro.importe, concepto: retiro.concepto };
-      const p = retiro.tipo === "retiro" ? base : {
+      const p = retiro.tipo === "retiro" ? base : retiro.tipo === "devolucion"
+        ? { ...base, tipo: "devolucion", forma: retiro.forma, referencia: retiro.referencia?.trim(), cliente: retiro.cliente?.trim() || null }
+        : {
         ...base, tipo: "gasto", categoria: retiro.categoria, forma: retiro.forma, proveedor: retiro.proveedor || null,
         ...(retiro.conFactura ? { con_factura: true, factura_folio: retiro.folio?.trim() || null } : {}),
         // fecha anterior: a mediodía de ese día; hoy: la hora actual
@@ -199,11 +207,11 @@ export default function CorteCaja() {
       }
       const { error } = await supabase().rpc("registrar_retiro", { p });
       if (error) throw error;
-      setMsg({ tipo: "ok", texto: retiro.tipo === "gasto" ? "Gasto registrado." : "Retiro registrado." }); setRetiro(null); await cargar();
+      setMsg({ tipo: "ok", texto: { gasto: "Gasto registrado.", retiro: "Retiro registrado.", devolucion: "Devolución registrada." }[retiro.tipo] }); setRetiro(null); await cargar();
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setTrabajando(false); }
   };
   const cancelarRetiro = async (x: Retiro) => {
-    if (!window.confirm(`¿Cancelar ${"categoria" in x ? "el gasto" : "el retiro"} de ${$(x.importe)} (${x.concepto})?`)) return;
+    if (!window.confirm(`¿Cancelar ${"categoria" in x ? "el gasto" : "referencia" in x ? "la devolución" : "el retiro"} de ${$(x.importe)} (${x.concepto})?`)) return;
     const { error } = await supabase().rpc("cancelar_retiro", { p_id: x.id });
     if (error) { setMsg({ tipo: "error", texto: mensajeError(error) }); return; }
     await cargar();
@@ -322,6 +330,28 @@ export default function CorteCaja() {
             )}
           </div>
 
+          {(puedeDevolver || !!r.devoluciones_sin_venta?.length) && (
+            <div>
+              <div className="flex justify-between items-center mb-1 gap-3">
+                <h2 className="font-medium">Devoluciones sin venta <span className="font-normal text-xs text-[var(--tenue)]">(notas que no están en el sistema)</span></h2>
+                {puedeDevolver && <button className="btn-primario" onClick={() => nuevoMov("devolucion")}>+ Registrar devolución</button>}
+              </div>
+              {!r.devoluciones_sin_venta?.length ? <div className="text-sm text-[var(--tenue)]">Sin devoluciones sin venta en este corte.</div> : (
+                <table className="w-full text-sm"><tbody>
+                  {r.devoluciones_sin_venta.map((x) => (
+                    <tr key={x.id} className="border-b border-[var(--borde)]">
+                      <td className="py-1.5 pr-3 whitespace-nowrap">{fechaMx(x.fecha)}</td><td className="pr-3 whitespace-nowrap">Nota {x.referencia}</td>
+                      <td className="pr-3">{x.concepto}{x.cliente ? <span className="text-[var(--tenue)]"> · {x.cliente}</span> : null}</td>
+                      <td className="pr-3 whitespace-nowrap">{FORMAS_PAGO[x.forma] ?? x.forma}</td>
+                      <td className="pr-3 text-[var(--tenue)]">{x.usuario ?? ""}</td><td className="pr-3 text-right">{$(x.importe)}</td>
+                      <td className="text-right">{puedeDevolver && <button className="underline text-xs text-[var(--peligro)]" onClick={() => cancelarRetiro(x)}>Cancelar</button>}</td>
+                    </tr>
+                  ))}
+                </tbody></table>
+              )}
+            </div>
+          )}
+
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="text-sm">
               <h2 className="font-medium mb-1">Por forma de pago</h2>
@@ -394,11 +424,13 @@ export default function CorteCaja() {
 
       {retiro && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-3" onClick={() => setRetiro(null)}>
-          <div role="dialog" aria-label={retiro.tipo === "gasto" ? "Registrar gasto" : "Registrar retiro"} className="bg-[var(--panel)] rounded-md shadow-lg w-full max-w-md p-5 text-sm" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-semibold">{retiro.tipo === "gasto" ? "Registrar gasto" : "Registrar retiro de efectivo"}</h2>
+          <div role="dialog" aria-label={TITULO_MOV[retiro.tipo]} className="bg-[var(--panel)] rounded-md shadow-lg w-full max-w-md p-5 text-sm" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-semibold">{TITULO_MOV[retiro.tipo]}</h2>
             <p className="text-[var(--tenue)] mt-1">{retiro.tipo === "gasto"
               ? "Algo que se pagó con dinero de la sucursal. Si fue en efectivo, se descuenta del efectivo esperado en caja."
-              : "Dinero que sale de la caja sin ser un gasto (depósito al banco, entrega al dueño)."}</p>
+              : retiro.tipo === "devolucion"
+                ? "Dinero que se le regresa a un cliente por una nota que no está en el sistema (p. ej. del sistema anterior) o por un producto sin registrar. Si fue en efectivo, se descuenta del efectivo esperado en caja. No mueve inventario: si el producto está registrado y regresa al almacén, haz además un ajuste de inventario."
+                : "Dinero que sale de la caja sin ser un gasto (depósito al banco, entrega al dueño)."}</p>
             <div className="grid gap-3 mt-3 sm:grid-cols-2">
               <label>Importe<input className="campo" inputMode="decimal" autoFocus value={retiro.importe} onChange={(e) => setRetiro({ ...retiro, importe: e.target.value })} /></label>
               {retiro.tipo === "gasto" && (
@@ -408,7 +440,16 @@ export default function CorteCaja() {
                   </select>
                 </label>
               )}
-              <label className="sm:col-span-2">Concepto<input className="campo" placeholder={retiro.tipo === "gasto" ? "p. ej. Flete de material, garrafones de agua…" : "p. ej. Depósito al banco"} value={retiro.concepto} onChange={(e) => setRetiro({ ...retiro, concepto: e.target.value })} /></label>
+              {retiro.tipo === "devolucion" && (<>
+                <label>Forma en que se devolvió
+                  <select className="campo" value={retiro.forma} onChange={(e) => setRetiro({ ...retiro, forma: e.target.value })}>
+                    {FORMAS_GASTO.map((f) => <option key={f} value={f}>{FORMAS_PAGO[f]}</option>)}
+                  </select>
+                </label>
+                <label>Folio de la nota o ticket<input className="campo uppercase" placeholder="p. ej. A-1234" value={retiro.referencia ?? ""} onChange={(e) => setRetiro({ ...retiro, referencia: e.target.value })} /></label>
+                <label className="sm:col-span-2">Cliente (opcional)<input className="campo" value={retiro.cliente ?? ""} onChange={(e) => setRetiro({ ...retiro, cliente: e.target.value })} /></label>
+              </>)}
+              <label className="sm:col-span-2">{retiro.tipo === "devolucion" ? "Qué devolvió y por qué" : "Concepto"}<input className="campo" placeholder={{ gasto: "p. ej. Flete de material, garrafones de agua…", retiro: "p. ej. Depósito al banco", devolucion: "p. ej. 2 cajas de piso, venían quebradas" }[retiro.tipo]} value={retiro.concepto} onChange={(e) => setRetiro({ ...retiro, concepto: e.target.value })} /></label>
               {retiro.tipo === "gasto" && (<>
                 <label>Forma de pago
                   <select className="campo" value={retiro.forma} onChange={(e) => setRetiro({ ...retiro, forma: e.target.value })}>
@@ -425,7 +466,7 @@ export default function CorteCaja() {
             </div>
             <div className="flex justify-end gap-3 mt-4">
               <button className="px-4 py-2 rounded border border-[var(--borde)]" onClick={() => setRetiro(null)}>Cancelar</button>
-              <button className="btn-primario" disabled={trabajando || !(Number(retiro.importe) > 0) || !retiro.concepto.trim() || (retiro.tipo === "gasto" && !retiro.categoria)} onClick={guardarRetiro}>{trabajando ? "Guardando…" : "Registrar"}</button>
+              <button className="btn-primario" disabled={trabajando || !(Number(retiro.importe) > 0) || !retiro.concepto.trim() || (retiro.tipo === "gasto" && !retiro.categoria) || (retiro.tipo === "devolucion" && !retiro.referencia?.trim())} onClick={guardarRetiro}>{trabajando ? "Guardando…" : "Registrar"}</button>
             </div>
           </div>
         </div>

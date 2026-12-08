@@ -9,13 +9,15 @@ import { FORMAS_PAGO, fechaMx } from "@/lib/documentoVenta";
 export interface Linea { concepto: string; forma: string; importe: number }
 export interface Retiro { id: string; fecha: string; importe: number; concepto: string; usuario: string | null }
 export interface Gasto extends Retiro { categoria: string; forma: string; proveedor: string | null }
+/** Devolución de dinero sin venta en el sistema (0073): nota de otro sistema o producto sin registrar */
+export interface DevolucionSinVenta extends Retiro { forma: string; referencia: string; cliente: string | null }
 export interface VentaCorte {
   id: string; serie: string; folio: number; fecha: string; tipo: string; estado: "confirmada" | "cancelada";
   cliente: string; total: number; saldo: number; anterior: boolean; pagos: Record<string, number>;
 }
 export interface Resumen {
   desde: string; hasta: string; ultimo_corte?: string | null; entradas: Linea[]; salidas: Linea[]; retiros: Retiro[]; retirado: number;
-  gastos?: Gasto[]; gastado?: number; gastado_efectivo?: number; neto?: number; ventas?: VentaCorte[];
+  gastos?: Gasto[]; gastado?: number; gastado_efectivo?: number; neto?: number; ventas?: VentaCorte[]; devoluciones_sin_venta?: DevolucionSinVenta[];
   total_general: number; efectivo_esperado: number; por_forma: Record<string, number>;
 }
 export const AVISO_SIN_VENTAS = "Detalle de ventas no disponible: falta ejecutar la migración 20261119000042_corte_ventas_cerrados.sql en Supabase.";
