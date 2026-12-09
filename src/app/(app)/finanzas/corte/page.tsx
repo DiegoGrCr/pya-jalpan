@@ -124,6 +124,7 @@ function periodos(): { texto: string; desde: string; hasta: string }[] {
 export default function CorteCaja() {
   const [sucursales, setSucursales] = useState<{ id: string; codigo: string; nombre: string }[]>([]);
   const [sucursal, setSucursal] = useState("");
+  const [inicialSuc, setInicialSuc] = useState("");
   const [r, setR] = useState<Resumen | null>(null);
   const [cortes, setCortes] = useState<Corte[]>([]);
   const [nombres, setNombres] = useState<Record<string, string>>({});
@@ -132,6 +133,8 @@ export default function CorteCaja() {
   const [inicial, setInicial] = useState("");
   const [inicialQ, setInicialQ] = useState("");
   useEffect(() => { const t = setTimeout(() => setInicialQ(inicial), 400); return () => clearTimeout(t); }, [inicial]);
+  // Lo escrito a mano se recuerda por sucursal (en este equipo) hasta cerrar el corte, para no perderlo al recargar
+  const claveInicial = (suc: string) => `corte-inicial:${suc}`;
   const [notas, setNotas] = useState("");
   const [retiro, setRetiro] = useState<{ clave: string; tipo: TipoMov; importe: string; concepto: string;
     categoria: string; forma: string; proveedor: string; fecha: string; conFactura?: boolean; folio?: string; referencia?: string; cliente?: string; recibiDe?: string; dadoA?: string } | null>(null);
@@ -156,6 +159,15 @@ export default function CorteCaja() {
     supabase().from("sucursales").select("logo").eq("id", sucursal).maybeSingle()
       .then(({ data, error }: { data: unknown; error: unknown }) => { if (!error) setLogoSuc((data as { logo?: string | null } | null)?.logo ?? null); });
   }, [sucursal]);
+  useEffect(() => {
+    if (!sucursal) return;
+    const v = localStorage.getItem(claveInicial(sucursal)) ?? "";
+    setInicial(v); setInicialQ(v); setInicialSuc(sucursal);
+  }, [sucursal]);
+  useEffect(() => {
+    if (!sucursal || inicialSuc !== sucursal) return;
+    if (inicial === "") localStorage.removeItem(claveInicial(sucursal)); else localStorage.setItem(claveInicial(sucursal), inicial);
+  }, [inicial, sucursal, inicialSuc]);
   const [yo, setYo] = useState("");
   useEffect(() => {
     cargarEmpresa().then((e) => { setEmpresa(e.nombre_emisor || e.razon_social || ""); setLogo(e.logos?.[0] ?? null); }).catch(() => {});
@@ -275,7 +287,7 @@ export default function CorteCaja() {
       const { data, error } = await supabase().rpc("cerrar_corte", { p: { idempotency_key: clave, sucursal_id: sucursal, efectivo_contado: contado, notas: notas || null, ...(fechas ?? {}),
         ...(inicial !== "" ? { efectivo_inicial: inicial } : {}) } });
       if (error) throw error;
-      setContado(""); setNotas(""); setClave(crypto.randomUUID()); setFechas(null); setInicial(""); setInicialQ("");
+      setContado(""); setNotas(""); setClave(crypto.randomUUID()); setFechas(null); setInicial(""); setInicialQ(""); localStorage.removeItem(claveInicial(sucursal));
       setMsg({ tipo: "ok", texto: `Corte ${data.serie} ${data.folio} cerrado.` });
       await cargar();
       setAbierto(data.corte_id);
@@ -450,7 +462,9 @@ export default function CorteCaja() {
                     </label>
                     <div className="text-xs text-[var(--tenue)] mt-1">
                       {inicial !== ""
-                        ? <>Capturado a mano. <button className="underline" onClick={() => setInicial("")}>Usar lo contado en el corte anterior</button></>
+                        ? r.ultimo_corte
+                          ? <>Capturado a mano. <button className="underline" onClick={() => setInicial("")}>Usar lo contado en el corte anterior ({$(cortes[0]?.efectivo_contado ?? 0)})</button></>
+                          : "Capturado a mano. Se guarda con el corte al cerrarlo."
                         : r.ultimo_corte
                           ? `Lo que se contó al cerrar el corte anterior (${$(r.efectivo_inicial)}). Cámbialo solo si se sacó dinero sin registrarlo.`
                           : "Primer corte de la sucursal: escribe cuánto dinero había en la caja al empezar."}
