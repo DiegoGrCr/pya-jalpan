@@ -28,7 +28,7 @@ const TIPO: Record<string, { t: string; cls: string }> = {
   abono: { t: "Abono", cls: "bg-teal-100 text-teal-900" }, devolucion: { t: "Devolución", cls: "bg-orange-100 text-orange-900" },
   recepcion: { t: "Recepción", cls: "bg-sky-100 text-sky-900" }, traspaso: { t: "Traspaso", cls: "bg-indigo-100 text-indigo-900" },
   ajuste: { t: "Ajuste", cls: "bg-amber-100 text-amber-900" }, gasto: { t: "Gasto", cls: "bg-red-100 text-red-800" },
-  retiro: { t: "Retiro", cls: "bg-red-100 text-red-800" }, corte: { t: "Corte", cls: "bg-slate-200 text-slate-800" },
+  retiro: { t: "Retiro", cls: "bg-red-100 text-red-800" }, ingreso: { t: "Ingreso a caja", cls: "bg-emerald-100 text-emerald-900" }, corte: { t: "Corte", cls: "bg-slate-200 text-slate-800" },
   apartado: { t: "Apartado", cls: "bg-violet-100 text-violet-900" }, envio: { t: "Envío", cls: "bg-lime-100 text-lime-900" },
 };
 const ETIQUETA: Record<string, string> = { venta: "Ventas", abono: "Abonos", devolucion: "Devoluciones", recepcion: "Recepciones", traspaso: "Traspasos", ajuste: "Ajustes", gasto: "Gastos", corte: "Cortes", apartado: "Apartados", envio: "Envíos" };

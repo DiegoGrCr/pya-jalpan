@@ -55,3 +55,17 @@ describe("efectivo inicial en el cuadre", () => {
     expect(l[0]).toMatchObject({ signo: "+", texto: "Efectivo inicial en caja", importe: 2000, detalle: "Lo contado en el corte anterior" });
   });
 });
+
+describe("ingreso de efectivo (cambio) en el cuadre", () => {
+  it("suma, con quién lo trajo, y el cuadre sigue cerrando", () => {
+    const ri: Resumen = { ...r, ingresos: [{ id: "i1", fecha: "2026-11-13T18:00:00Z", importe: 400, concepto: "Cambio en monedas", usuario: null, recibi_de: "Encargado" }],
+      ingresado: 400, efectivo_esperado: r.efectivo_esperado + 400 };
+    const l = cuadreEfectivo(ri);
+    const i = l.find((x) => x.texto === "Cambio en monedas")!;
+    expect(i).toMatchObject({ signo: "+", importe: 400 });
+    expect(i.detalle).toContain("lo trajo Encargado");
+    const signo = (x: (typeof l)[number]) => (x.signo === "+" ? 1 : x.signo === "−" ? -1 : 0);
+    const esperado = l.find((x) => x.texto === "Efectivo esperado en caja")!;
+    expect(l.slice(0, l.indexOf(esperado)).reduce((s, x) => s + signo(x) * x.importe, 0)).toBe(esperado.importe);
+  });
+});

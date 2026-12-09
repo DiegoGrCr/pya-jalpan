@@ -13,6 +13,8 @@ export interface Retiro { id: string; fecha: string; importe: number; concepto: 
 export interface Gasto extends Retiro { categoria: string; forma: string; proveedor: string | null }
 /** Devolución de dinero sin venta en el sistema (0073): nota de otro sistema o producto sin registrar */
 export interface DevolucionSinVenta extends Retiro { forma: string; referencia: string; cliente: string | null }
+/** Ingreso de efectivo a la caja (0080), p. ej. cambio en monedas y billetes chicos; recibi_de = quién lo trajo */
+export type IngresoCaja = Retiro;
 export interface VentaCorte {
   id: string; serie: string; folio: number; fecha: string; tipo: string; estado: "confirmada" | "cancelada";
   cliente: string; total: number; saldo: number; anterior: boolean; pagos: Record<string, number>;
@@ -20,6 +22,7 @@ export interface VentaCorte {
 export interface Resumen {
   desde: string; hasta: string; ultimo_corte?: string | null; entradas: Linea[]; salidas: Linea[]; retiros: Retiro[]; retirado: number;
   gastos?: Gasto[]; gastado?: number; gastado_efectivo?: number; neto?: number; ventas?: VentaCorte[]; devoluciones_sin_venta?: DevolucionSinVenta[];
+  /** 0080: ingresos de efectivo a la caja (suman al efectivo esperado, no al total general) */ ingresos?: IngresoCaja[]; ingresado?: number;
   total_general: number; efectivo_esperado: number; por_forma: Record<string, number>;
   /** 0077: lo que ya había en caja al empezar; automático = lo contado en el corte anterior */
   efectivo_inicial?: number; inicial_automatico?: boolean;
@@ -57,6 +60,8 @@ export function cuadreEfectivo(r: Resumen, contado?: number | null): LineaCuadre
   const l: LineaCuadre[] = [];
   if (r.efectivo_inicial !== undefined && r.efectivo_inicial !== null)
     l.push({ signo: "+", texto: "Efectivo inicial en caja", detalle: r.inicial_automatico ? "Lo contado en el corte anterior" : "Capturado al hacer el corte", importe: n(r.efectivo_inicial) });
+  for (const x of r.ingresos ?? []) l.push({ signo: "+", texto: x.concepto,
+    detalle: `Ingreso a caja · ${fecha(x.fecha)}${x.recibi_de ? ` · lo trajo ${x.recibi_de}` : ""}`, importe: n(x.importe) });
   const ef = (xs: Linea[], c: string) => xs.filter((x) => x.concepto === c && x.forma === "efectivo").reduce((s, x) => s + n(x.importe), 0);
   for (const c of [...new Set(r.entradas.map((x) => x.concepto))]) {
     const v = ef(r.entradas, c); if (v) l.push({ signo: "+", texto: `Efectivo · ${c}`, importe: v });
