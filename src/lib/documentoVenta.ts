@@ -5,7 +5,7 @@
  * forma de pago, notas y totales; condiciones en tres columnas, revisión y firma del cliente; marcas en el pie.
  */
 import { supabase } from "@/lib/supabase/client";
-import { decorarPagina, temporadaDe, type Caja, type Temporada } from "@/lib/temporadas";
+import { decorarPagina, lineaTemporada, temporadaDe, type Caja, type Temporada } from "@/lib/temporadas";
 import { fmtCantidad, mxn, nombreConCaja } from "@/lib/unidades";
 import { fechaCorta, importeConLetra } from "@/lib/letras";
 import { nombrePropio, repartirColumnas, seccionesCondiciones, telefonoBonito, unidadBonita } from "@/lib/condiciones";
@@ -340,9 +340,13 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
   izqL.forEach((l, i) => doc.text(l, xT, 19.1 + i * 4));
   // franja: mitad negra y cinco colores
   const yF = Math.max(28.8, 19.1 + (Math.max(izqL.length, der.length) - 1) * 4 + 5.7);
-  const mitad = (D - M) / 2;
-  doc.setFillColor(...NEGRO).rect(M, yF, mitad, 1.1, "F");
-  FRANJA.forEach((c, i) => doc.setFillColor(...c).rect(M + mitad + (i * mitad) / 5, yF, mitad / 5 + 0.05, 1.1, "F"));
+  const temporada = v.temporada !== undefined ? v.temporada : v.empresa.decoracion_temporada ? temporadaDe() : null;
+  if (temporada) lineaTemporada(doc, temporada, M, D, yF);   // en temporada, la línea de colores cambia por la de la temporada
+  else {
+    const mitad = (D - M) / 2;
+    doc.setFillColor(...NEGRO).rect(M, yF, mitad, 1.1, "F");
+    FRANJA.forEach((c, i) => doc.setFillColor(...c).rect(M + mitad + (i * mitad) / 5, yF, mitad / 5 + 0.05, 1.1, "F"));
+  }
 
   // ---------- Cliente y entrega (líneas para llenar a mano si no hay dato) ----------
   const campo = (etq: string, xEtq: number, xL0: number, xL1: number, yy: number, valor?: string | null) => {
@@ -541,10 +545,9 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
 
   // ---------- Pie, adornos de temporada y sello de cancelada en cada página ----------
   const paginas = doc.getNumberOfPages();
-  const temporada = v.temporada !== undefined ? v.temporada : v.empresa.decoracion_temporada ? temporadaDe() : null;
   for (let i = 1; i <= paginas; i++) {
     doc.setPage(i);
-    if (temporada) decorarPagina(doc, temporada, { W, H, M, logo: i === 1 ? cajaLogo : null, saludo: v.estado !== "cancelada" });
+    if (temporada) decorarPagina(doc, temporada, { W, H, logo: i === 1 ? cajaLogo : null, saludo: v.estado !== "cancelada" });
     linea(M, PIE, D, PIE, CLARO, 0.3);
     fuente("normal", 8.5, MEDIO).text("Este documento no es un comprobante fiscal.", M, PIE + 5.5);
     doc.text(`Página ${i} de ${paginas}`, D, PIE + 5.5, { align: "right" });

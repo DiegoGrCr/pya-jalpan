@@ -1,11 +1,10 @@
 /**
  * Decoración de temporada para la remisión y la cotización impresas (PDF tamaño carta).
- * Con figuras vectoriales propias (sin imágenes):
+ * Con figuras vectoriales propias (sin imágenes), discretas:
  *  - un adorno sobre el logotipo del encabezado (gorro navideño, corona de cempasúchil, sombrero de charro…),
- *  - una franja ligera arriba del texto del encabezado (sin tapar el logotipo) y
+ *  - la línea de colores bajo el encabezado cambia por una de la temporada (foquitos, corazones, papel picado…) y
  *  - un saludo en el pie.
- * Todo queda dentro de los márgenes que imprimen las impresoras. Se activa sola según la fecha y se puede
- * desactivar en Configuración › Empresa.
+ * Se activa sola según la fecha y se puede desactivar en Configuración › Empresa.
  */
 type Doc = import("jspdf").jsPDF;
 type RGB = [number, number, number];
@@ -101,15 +100,6 @@ function copo(doc: Doc, x: number, y: number, r: number, c: RGB = [150, 185, 215
   }
 }
 
-/** Esfera navideña colgando de un hilo que baja desde la orilla de la hoja */
-function esfera(doc: Doc, x: number, largo: number, r: number, c: RGB) {
-  trazo(doc, [165, 165, 165], 0.15); doc.line(x, 0, x, largo);
-  relleno(doc, [190, 190, 190]); doc.rect(x - 0.5, largo, 1, 0.75, "F");
-  const cy = largo + 0.65 + r;
-  relleno(doc, c); doc.circle(x, cy, r, "F");
-  relleno(doc, [255, 255, 255]); doc.circle(x - r * 0.38, cy - r * 0.38, r * 0.22, "F");
-}
-
 // ---------------------------------------------------------------------------
 // Adornos sobre el logotipo
 // ---------------------------------------------------------------------------
@@ -196,7 +186,8 @@ function adornoLogo(doc: Doc, t: Temporada, b: Caja) {
 }
 
 // ---------------------------------------------------------------------------
-// Franja de arriba (entre x0 y x1, sin bajar de y ≈ 9.6 mm para no tocar el encabezado)
+// Línea de temporada: va en lugar de la línea de colores del encabezado (de x0 a x1; y = su orilla de arriba).
+// Mide a lo más ~3 mm de alto para no tocar el encabezado ni los datos del cliente.
 // ---------------------------------------------------------------------------
 /** Reparte n posiciones entre x0 y x1 con separación cercana a «paso» */
 const repartir = (x0: number, x1: number, paso: number): number[] => {
@@ -204,71 +195,65 @@ const repartir = (x0: number, x1: number, paso: number): number[] => {
   return Array.from({ length: n }, (_, i) => x0 + i * d);
 };
 
-function franja(doc: Doc, t: Temporada, x0: number, x1: number) {
+export function lineaTemporada(doc: Doc, t: Temporada, x0: number, x1: number, y: number) {
+  doc.saveGraphicsState();
+  const yc = y + 0.55;   // centro de la línea de colores original (1.1 mm)
   if (t === "navidad") {
-    // esferas colgando de hilos de distinto largo, con copos de nieve entre ellas
-    const colores: RGB[] = [[200, 30, 45], [214, 165, 40], [30, 120, 70], [35, 90, 170]];
-    const largos = [4.0, 5.4, 4.5, 5.9, 4.2, 5.0];
-    repartir(x0 + 2, x1 - 2, 7).forEach((x, i) => {
-      if (i % 2 === 0) esfera(doc, x, largos[(i / 2) % largos.length], 1.35, colores[(i / 2) % colores.length]);
-      else copo(doc, x, [6.0, 7.8, 6.8][((i - 1) / 2) % 3], 1.05);
+    // serie de foquitos: cable verde con focos de colores
+    trazo(doc, [30, 90, 50], 0.35);
+    const xs = repartir(x0 + 1.5, x1 - 1.5, 6.5);
+    for (let i = 0; i < xs.length - 1; i++) {   // el cable cuelga un poco entre foco y foco
+      const pts = curva([xs[i], yc], [(xs[i] + xs[i + 1]) / 2, yc + 1], [xs[i + 1], yc], 6);
+      for (let k = 1; k < pts.length; k++) doc.line(pts[k - 1][0], pts[k - 1][1], pts[k][0], pts[k][1]);
+    }
+    const colores: RGB[] = [[210, 35, 45], [230, 170, 30], [35, 140, 75], [40, 100, 190]];
+    xs.forEach((x, i) => {
+      const g = i % 2 ? 14 : -14;   // focos un poco ladeados, alternando
+      relleno(doc, [120, 120, 120]); figura(doc, colocar([[-0.42, 0], [0.42, 0], [0.42, 0.7], [-0.42, 0.7]], [x, yc], 1, g));
+      relleno(doc, colores[i % colores.length]); figura(doc, colocar(ovalo(0, 1.75, 0.68, 1.1, 18), [x, yc], 1, g));
+      relleno(doc, BLANCO); figura(doc, colocar(ovalo(-0.22, 1.45, 0.16, 0.3, 10), [x, yc], 1, g));
     });
   } else if (t === "amor") {
-    const tonos: RGB[] = [[214, 40, 80], [240, 110, 150], [190, 20, 60], [250, 160, 185]];
-    const largos = [4.0, 5.4, 4.5, 5.9, 4.2, 5.0];
-    repartir(x0 + 2, x1 - 2, 7).forEach((x, i) => {
-      const c = tonos[i % tonos.length];
-      if (i % 2 === 0) {
-        const l = largos[(i / 2) % largos.length];
-        trazo(doc, [190, 165, 175], 0.15); doc.line(x, 0, x, l);
-        corazon(doc, x, l + 0.75, 1.3, c);
-      } else corazon(doc, x, [6.0, 7.6, 6.8][((i - 1) / 2) % 3], 0.7, c);
-    });
+    trazo(doc, [240, 150, 180], 0.4); doc.line(x0, yc, x1, yc);
+    const tonos: RGB[] = [[214, 40, 80], [240, 110, 150]];
+    repartir(x0 + 2, x1 - 2, 9).forEach((x, i) => { corazon(doc, x, yc - 0.5, 1.15, BLANCO); corazon(doc, x, yc - 0.45, 0.85, tonos[i % 2]); });
   } else if (t === "madres") {
-    // enredadera con flores y hojas
-    const yc = (x: number) => 6.1 + 1.0 * Math.sin((x - x0) / 7);
-    trazo(doc, [80, 150, 80], 0.4);
-    for (let x = x0; x < x1; x += 1.2) doc.line(x, yc(x), Math.min(x + 1.2, x1), yc(Math.min(x + 1.2, x1)));
-    const tonos: RGB[] = [[236, 120, 170], [186, 120, 210], [245, 150, 120], [220, 80, 140]];
-    repartir(x0 + 4, x1 - 4, 13).forEach((x, k) => {
-      const y = yc(x);
-      hoja(doc, x + 1.4, y + 0.2, 2.6, 20, [90, 165, 90]); hoja(doc, x - 1.4, y - 0.2, 2.6, 200, [90, 165, 90]);
-      flor(doc, x, y, k % 2 ? 1.05 : 1.35, tonos[k % tonos.length]);
+    // enredadera con florecitas y hojas
+    const yv = (x: number) => yc + 0.45 * Math.sin((x - x0) / 3.2);
+    trazo(doc, [80, 150, 80], 0.35);
+    for (let x = x0; x < x1; x += 0.8) doc.line(x, yv(x), Math.min(x + 0.8, x1), yv(Math.min(x + 0.8, x1)));
+    const tonos: RGB[] = [[236, 120, 170], [186, 120, 210], [245, 150, 120]];
+    repartir(x0 + 3, x1 - 3, 11).forEach((x, i) => {
+      hoja(doc, x + 0.9, yv(x) + 0.1, 1.7, 25, [90, 165, 90]); hoja(doc, x - 0.9, yv(x) - 0.1, 1.7, 205, [90, 165, 90]);
+      flor(doc, x, yv(x), 0.62, tonos[i % tonos.length]);
     });
   } else if (t === "patrias") {
-    // banderines verde, blanco y rojo en un cordón
-    const colores: RGB[] = [[0, 104, 71], [255, 255, 255], [206, 17, 38]];
-    const tramo = 42, caida = 1.0, y0 = 3.8;
-    const yCordon = (x: number) => y0 + caida * Math.sin(Math.PI * (((x - x0) % tramo) / tramo));
-    trazo(doc, [120, 120, 120], 0.2);
-    for (let x = x0; x < x1; x += 1) doc.line(x, yCordon(x), Math.min(x + 1, x1), yCordon(Math.min(x + 1, x1)));
-    const ancho = 5.4, sep = 0.8;
-    const n = Math.floor((x1 - x0 + sep) / (ancho + sep)), ini = x0 + (x1 - x0 - (n * ancho + (n - 1) * sep)) / 2;
+    // banderines chiquitos verde, blanco y rojo colgando de un cordón
+    trazo(doc, [130, 130, 130], 0.2); doc.line(x0, y + 0.3, x1, y + 0.3);
+    const colores: RGB[] = [[0, 104, 71], BLANCO, [206, 17, 38]];
+    const ancho = 2.8, sep = 0.5, n = Math.floor((x1 - x0 + sep) / (ancho + sep)), ini = x0 + (x1 - x0 - (n * ancho + (n - 1) * sep)) / 2;
     for (let k = 0; k < n; k++) {
-      const x = ini + k * (ancho + sep), ya = yCordon(x), yb = yCordon(x + ancho), c = colores[k % 3];
-      relleno(doc, c); doc.triangle(x, ya, x + ancho, yb, x + ancho / 2, (ya + yb) / 2 + 4.6, "F");
-      if (c === colores[1]) { trazo(doc, [185, 185, 185], 0.2); doc.triangle(x, ya, x + ancho, yb, x + ancho / 2, (ya + yb) / 2 + 4.6, "S"); }
+      const x = ini + k * (ancho + sep), c = colores[k % 3];
+      relleno(doc, c); doc.triangle(x, y + 0.3, x + ancho, y + 0.3, x + ancho / 2, y + 2.7, "F");
+      if (c === BLANCO) { trazo(doc, [175, 175, 175], 0.15); doc.triangle(x, y + 0.3, x + ancho, y + 0.3, x + ancho / 2, y + 2.7, "S"); }
     }
   } else if (t === "muertos") {
-    // papel picado de colores colgando de un hilo
+    // papel picado chiquito: banderitas con orilla en picos y calados blancos
+    trazo(doc, [140, 140, 140], 0.2); doc.line(x0, y, x1, y);
     const colores: RGB[] = [[228, 0, 124], [255, 140, 0], [123, 44, 191], [0, 160, 80], [255, 190, 0], [0, 140, 210]];
-    const yH = 3.4, alto = 4.6, diente = 1.3, ancho = 10.4, sep = 1.4;
-    trazo(doc, [140, 140, 140], 0.2); doc.line(x0, yH, x1, yH);
+    const ancho = 5.6, sep = 0.7, alto = 1.9, diente = 0.6;
     const n = Math.floor((x1 - x0 + sep) / (ancho + sep)), ini = x0 + (x1 - x0 - (n * ancho + (n - 1) * sep)) / 2;
     for (let k = 0; k < n; k++) {
       const x = ini + k * (ancho + sep);
-      relleno(doc, colores[k % colores.length]); doc.rect(x, yH, ancho, alto, "F");
-      const dientes = 5;
-      for (let i = 0; i < dientes; i++) doc.triangle(x + (i * ancho) / dientes, yH + alto, x + ((i + 1) * ancho) / dientes, yH + alto, x + ((i + 0.5) * ancho) / dientes, yH + alto + diente, "F");
-      // calados en blanco: flor central, rombos y fila de puntos
+      relleno(doc, colores[k % colores.length]); doc.rect(x, y, ancho, alto, "F");
+      for (let i = 0; i < 4; i++) doc.triangle(x + (i * ancho) / 4, y + alto, x + ((i + 1) * ancho) / 4, y + alto, x + ((i + 0.5) * ancho) / 4, y + alto + diente, "F");
       relleno(doc, BLANCO);
-      const cx = x + ancho / 2, cy = yH + alto * 0.55;
-      doc.circle(cx, cy, 0.7, "F");
-      for (let a = 0; a < 4; a++) { const ang = (a * Math.PI) / 2; doc.circle(cx + Math.cos(ang) * 1.45, cy + Math.sin(ang) * 1.45, 0.42, "F"); }
-      for (const dx of [-3.6, 3.6]) doc.triangle(cx + dx, cy - 1, cx + dx - 0.65, cy, cx + dx + 0.65, cy, "F").triangle(cx + dx, cy + 1, cx + dx - 0.65, cy, cx + dx + 0.65, cy, "F");
-      for (let i = 1; i < 6; i++) doc.circle(x + (i * ancho) / 6, yH + 0.8, 0.2, "F");
+      doc.circle(x + ancho / 2, y + alto / 2, 0.38, "F");
+      for (const dx of [-1.6, 1.6]) doc.circle(x + ancho / 2 + dx, y + alto / 2, 0.22, "F");
     }
   }
+  doc.restoreGraphicsState();
+  doc.setLineWidth(0.2).setDrawColor(0);
 }
 
 /** Iconito a los lados del saludo (centrado en x, y) */
@@ -284,19 +269,18 @@ function icono(doc: Doc, t: Temporada, x: number, y: number) {
 }
 
 export interface OpcionesDecorado {
-  /** Ancho y alto de la hoja y margen lateral (mm) */
-  W: number; H: number; M: number;
-  /** Logotipo del encabezado en esta página (solo la primera); sin él, la franja ocupa todo el ancho */
+  /** Ancho y alto de la hoja (mm) */
+  W: number; H: number;
+  /** Logotipo del encabezado en esta página (solo la primera) */
   logo?: Caja | null;
   /** Saludo de la temporada en el pie */
   saludo: boolean;
   ySaludo?: number;
 }
 
-/** Decora la página actual: adorno en el logotipo, franja de arriba y, si se pide, el saludo en el pie */
+/** Decora la página actual: adorno en el logotipo y, si se pide, el saludo en el pie (la línea de temporada va aparte) */
 export function decorarPagina(doc: Doc, t: Temporada, o: OpcionesDecorado) {
   doc.saveGraphicsState();
-  franja(doc, t, o.logo ? o.logo.x + o.logo.w + 9 : o.M, o.W - o.M);
   if (o.logo) adornoLogo(doc, t, o.logo);
   if (o.saludo) {
     const c = TEMPORADAS[t].color, y = o.ySaludo ?? o.H - 5.2;
