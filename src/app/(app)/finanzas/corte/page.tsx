@@ -10,8 +10,9 @@ import { supabase, mensajeError } from "@/lib/supabase/client";
 import { FORMAS_PAGO, cargarEmpresa, fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
 import { $, AVISO_SIN_VENTAS, CONCEPTO_RETIRO, FORMAS, cuadreEfectivo, htmlReciboRetiro, imprimirHtml, estatusCorte, excelCorte, imprimirCorte, pagoDe, totalesVentas,
   type DatosCorte, type Linea, type Resumen, type Retiro, type VentaCorte } from "@/lib/corteCaja";
-import { CATEGORIAS_GASTO, FORMAS_GASTO } from "@/lib/gastos";
+import { FORMAS_GASTO } from "@/lib/gastos";
 import { EsqueletoTabla } from "@/components/Esqueleto";
+import GastoDialogo from "@/components/GastoDialogo";
 
 type TipoMov = "retiro" | "gasto" | "devolucion" | "ingreso";
 const TITULO_MOV: Record<TipoMov, string> = { retiro: "Registrar retiro de efectivo", gasto: "Registrar gasto", devolucion: "Registrar devolución sin venta",
@@ -136,10 +137,10 @@ export default function CorteCaja() {
   // Lo escrito a mano se recuerda por sucursal (en este equipo) hasta cerrar el corte, para no perderlo al recargar
   const claveInicial = (suc: string) => `corte-inicial:${suc}`;
   const [notas, setNotas] = useState("");
-  const [retiro, setRetiro] = useState<{ clave: string; tipo: TipoMov; importe: string; concepto: string;
-    categoria: string; forma: string; proveedor: string; fecha: string; conFactura?: boolean; folio?: string; referencia?: string; cliente?: string; recibiDe?: string; dadoA?: string } | null>(null);
-  const nuevoMov = (tipo: TipoMov) => setRetiro({ clave: crypto.randomUUID(), tipo, importe: "", concepto: "", categoria: "", forma: "efectivo", proveedor: "",
-    fecha: new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }) });
+  // El gasto se captura en GastoDialogo; aquí solo se marca que está abierto
+  const [retiro, setRetiro] = useState<{ clave: string; tipo: TipoMov; importe: string; concepto: string; forma: string;
+    referencia?: string; cliente?: string; recibiDe?: string; dadoA?: string } | null>(null);
+  const nuevoMov = (tipo: TipoMov) => setRetiro({ clave: crypto.randomUUID(), tipo, importe: "", concepto: "", forma: "efectivo" });
   const [abierto, setAbierto] = useState<string | null>(null);
   // Devolución sin venta (0073): solo con el permiso devolucion_sin_venta (administrador y gerente)
   const [puedeDevolver, setPuedeDevolver] = useState(false);
@@ -243,25 +244,12 @@ export default function CorteCaja() {
     if (!retiro) return;
     setTrabajando(true);
     try {
-      const hoyMx = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
       // retiro sin concepto: se guarda «Retiro de caja» y en el recibo sale en blanco para llenarlo a mano
       const concepto = retiro.tipo === "retiro" ? retiro.concepto.trim() || CONCEPTO_RETIRO : retiro.concepto;
       const base = { idempotency_key: retiro.clave, sucursal_id: sucursal, importe: retiro.importe, concepto };
       const p = retiro.tipo === "retiro" ? { ...base, recibi_de: retiro.recibiDe?.trim(), dado_a: retiro.dadoA?.trim() || null }
         : retiro.tipo === "ingreso" ? { ...base, tipo: "ingreso", concepto: retiro.concepto.trim() || CONCEPTO_INGRESO, recibi_de: retiro.recibiDe?.trim() || null }
-        : retiro.tipo === "devolucion"
-        ? { ...base, tipo: "devolucion", forma: retiro.forma, referencia: retiro.referencia?.trim(), cliente: retiro.cliente?.trim() || null }
-        : {
-        ...base, tipo: "gasto", categoria: retiro.categoria, forma: retiro.forma, proveedor: retiro.proveedor || null,
-        ...(retiro.conFactura ? { con_factura: true, factura_folio: retiro.folio?.trim() || null } : {}),
-        // fecha anterior: a mediodía de ese día; hoy: la hora actual
-        fecha: retiro.fecha && retiro.fecha !== hoyMx ? `${retiro.fecha}T12:00:00-06:00` : null,
-      };
-      // sin la migración 0040 el gasto se guardaría como retiro: comprobar antes
-      if (retiro.tipo === "gasto") {
-        const { error: e2 } = await supabase().from("retiros_caja").select("tipo").limit(1);
-        if (e2) throw new Error("Falta ejecutar la migración 20261119000040_gastos.sql en Supabase.");
-      }
+        : { ...base, tipo: "devolucion", forma: retiro.forma, referencia: retiro.referencia?.trim(), cliente: retiro.cliente?.trim() || null };
       const { data, error } = await supabase().rpc("registrar_retiro", { p });
       if (error) {
         if (retiro.tipo === "ingreso" && /Tipo no v|retiros_caja_tipo_check/.test(error.message)) throw new Error("Falta ejecutar la migración 20261209000080_ingreso_caja.sql en Supabase.");
@@ -528,26 +516,21 @@ export default function CorteCaja() {
         </table>
       </section>
 
-      {retiro && (
+      {retiro?.tipo === "gasto" && (
+        <GastoDialogo sucursales={sucursales} sucursal={sucursal} fijarSucursal onCerrar={() => setRetiro(null)}
+          onGuardado={async () => { setMsg({ tipo: "ok", texto: "Gasto registrado." }); setRetiro(null); await cargar(); }} />
+      )}
+      {retiro && retiro.tipo !== "gasto" && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-3" onClick={() => setRetiro(null)}>
           <div role="dialog" aria-label={TITULO_MOV[retiro.tipo]} className="bg-[var(--panel)] rounded-md shadow-lg w-full max-w-md p-5 text-sm" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-lg font-semibold">{TITULO_MOV[retiro.tipo]}</h2>
-            <p className="text-[var(--tenue)] mt-1">{retiro.tipo === "gasto"
-              ? "Algo que se pagó con dinero de la sucursal. Si fue en efectivo, se descuenta del efectivo esperado en caja."
-              : retiro.tipo === "devolucion"
+            <p className="text-[var(--tenue)] mt-1">{retiro.tipo === "devolucion"
                 ? "Dinero que se le regresa a un cliente por una nota que no está en el sistema (p. ej. del sistema anterior) o por un producto sin registrar. Si fue en efectivo, se descuenta del efectivo esperado en caja. No mueve inventario: si el producto está registrado y regresa al almacén, haz además un ajuste de inventario."
                 : retiro.tipo === "ingreso"
                 ? "Efectivo que entra a la caja sin ser venta, p. ej. cuando a la sucursal le traen cambio (monedas y billetes chicos). Se suma al efectivo esperado; no cuenta como venta."
                 : "Dinero que sale de la caja sin ser un gasto (depósito al banco, entrega al dueño). Al registrarlo se imprime el recibo: una hoja con dos copias iguales para cortar."}</p>
             <div className="grid gap-3 mt-3 sm:grid-cols-2">
               <label>Importe<input className="campo" inputMode="decimal" autoFocus value={retiro.importe} onChange={(e) => setRetiro({ ...retiro, importe: e.target.value })} /></label>
-              {retiro.tipo === "gasto" && (
-                <label>Categoría
-                  <select className="campo" value={retiro.categoria} onChange={(e) => setRetiro({ ...retiro, categoria: e.target.value })}>
-                    <option value="">Elige…</option>{CATEGORIAS_GASTO.map((c) => <option key={c}>{c}</option>)}
-                  </select>
-                </label>
-              )}
               {retiro.tipo === "retiro" && (<>
                 <label className="sm:col-span-2">Recibí de<input className="campo" placeholder="De quién se recibe el dinero (p. ej. caja de la sucursal)" value={retiro.recibiDe ?? ""} onChange={(e) => setRetiro({ ...retiro, recibiDe: e.target.value })} /></label>
                 <label className="sm:col-span-2">Dado a (opcional)<input className="campo" placeholder="Si se deja vacío, se escribe a mano en el recibo" value={retiro.dadoA ?? ""} onChange={(e) => setRetiro({ ...retiro, dadoA: e.target.value })} /></label>
@@ -565,23 +548,10 @@ export default function CorteCaja() {
                 <label className="sm:col-span-2">Cliente (opcional)<input className="campo" value={retiro.cliente ?? ""} onChange={(e) => setRetiro({ ...retiro, cliente: e.target.value })} /></label>
               </>)}
               <label className="sm:col-span-2">{retiro.tipo === "devolucion" ? "Qué devolvió y por qué" : retiro.tipo === "retiro" ? "Por concepto de (opcional; si lo dejas vacío se llena a mano en el recibo)" : retiro.tipo === "ingreso" ? "Concepto (opcional)" : "Concepto"}<input className="campo" placeholder={{ gasto: "p. ej. Flete de material, garrafones de agua…", retiro: "p. ej. Depósito al banco", devolucion: "p. ej. 2 cajas de piso, venían quebradas", ingreso: CONCEPTO_INGRESO }[retiro.tipo]} value={retiro.concepto} onChange={(e) => setRetiro({ ...retiro, concepto: e.target.value })} /></label>
-              {retiro.tipo === "gasto" && (<>
-                <label>Forma de pago
-                  <select className="campo" value={retiro.forma} onChange={(e) => setRetiro({ ...retiro, forma: e.target.value })}>
-                    {FORMAS_GASTO.map((f) => <option key={f} value={f}>{FORMAS_PAGO[f]}</option>)}
-                  </select>
-                </label>
-                <label>Fecha<input type="date" className="campo" value={retiro.fecha} min={r?.ultimo_corte ? diaMx(r.ultimo_corte) : undefined} max={diaMx(new Date())} onChange={(e) => setRetiro({ ...retiro, fecha: e.target.value })} /></label>
-                <label className="sm:col-span-2">Proveedor / a quién se pagó (opcional)<input className="campo" value={retiro.proveedor} onChange={(e) => setRetiro({ ...retiro, proveedor: e.target.value })} /></label>
-                <label className="sm:col-span-2 flex items-center gap-2"><input type="checkbox" checked={!!retiro.conFactura} onChange={(e) => setRetiro({ ...retiro, conFactura: e.target.checked })} />
-                  Trae factura (para la contadora: gasto deducible)</label>
-                {retiro.conFactura && <label className="sm:col-span-2">Folio fiscal (UUID) de la factura (opcional)
-                  <input className="campo uppercase" placeholder="p. ej. 1A2B3C4D-…" value={retiro.folio ?? ""} onChange={(e) => setRetiro({ ...retiro, folio: e.target.value })} /></label>}
-              </>)}
             </div>
             <div className="flex justify-end gap-3 mt-4">
               <button className="px-4 py-2 rounded border border-[var(--borde)]" onClick={() => setRetiro(null)}>Cancelar</button>
-              <button className="btn-primario" disabled={trabajando || !(Number(retiro.importe) > 0) || (retiro.tipo !== "retiro" && retiro.tipo !== "ingreso" && !retiro.concepto.trim()) || (retiro.tipo === "gasto" && !retiro.categoria) || (retiro.tipo === "devolucion" && !retiro.referencia?.trim()) || (retiro.tipo === "retiro" && !retiro.recibiDe?.trim())} onClick={guardarRetiro}>{trabajando ? "Guardando…" : "Registrar"}</button>
+              <button className="btn-primario" disabled={trabajando || !(Number(retiro.importe) > 0) || (retiro.tipo !== "retiro" && retiro.tipo !== "ingreso" && !retiro.concepto.trim()) || (retiro.tipo === "devolucion" && !retiro.referencia?.trim()) || (retiro.tipo === "retiro" && !retiro.recibiDe?.trim())} onClick={guardarRetiro}>{trabajando ? "Guardando…" : "Registrar"}</button>
             </div>
           </div>
         </div>

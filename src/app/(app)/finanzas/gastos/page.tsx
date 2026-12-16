@@ -1,15 +1,18 @@
 "use client";
 /**
- * Finanzas › Gastos: lo que se pagó con dinero de las sucursales (renta, fletes, sueldos…), con filtros
- * y totales por categoría y forma de pago. Se registran desde el corte de caja (+ Registrar gasto).
+ * Finanzas › Gastos: lo que se pagó con dinero de las sucursales (renta, fletes, sueldos…), con filtros,
+ * totales por categoría como la hoja de la contadora (gastos fijos, variables y total) y por forma de pago,
+ * y exportación a Excel. Se registran aquí (+ Registrar gasto, p. ej. lo que se paga por transferencia desde
+ * matriz) o desde el corte de caja de la sucursal.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { fmtImporte } from "@/lib/unidades";
 import { FORMAS_PAGO, fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
-import { CATEGORIAS_GASTO, FORMAS_GASTO } from "@/lib/gastos";
+import { FORMAS_GASTO, GRUPOS_GASTO, libroGastos, resumenGastos } from "@/lib/gastos";
+import { descargarLibro } from "@/lib/rol";
 import { EsqueletoFilas } from "@/components/Esqueleto";
+import GastoDialogo, { type SucursalGasto } from "@/components/GastoDialogo";
 
 interface Fila {
   id: string; fecha: string; importe: string; concepto: string; categoria: string | null; forma: string; proveedor: string | null;
@@ -34,13 +37,24 @@ export default function Gastos() {
   const [nombres, setNombres] = useState<Record<string, string>>({});
   const [cargando, setCargando] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  // Sucursales donde el usuario puede registrar gastos (las suyas; si no tiene asignadas, todas)
+  const [mias, setMias] = useState<SucursalGasto[]>([]);
+  const [registrando, setRegistrando] = useState(false);
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase().from("sucursales").select("id, codigo, nombre").eq("activa", true).order("codigo");
-      setSucursales((data ?? []) as { id: string; codigo: string; nombre: string }[]);
+      const sb = supabase();
+      const { data } = await sb.from("sucursales").select("id, codigo, nombre").eq("activa", true).order("codigo");
+      const todas = (data ?? []) as SucursalGasto[];
+      setSucursales(todas);
+      const { data: { user } } = await sb.auth.getUser();
+      const { data: us } = await sb.from("usuario_sucursales").select("sucursal_id").eq("user_id", user?.id ?? "");
+      const ids = new Set(((us ?? []) as { sucursal_id: string }[]).map((x) => x.sucursal_id));
+      setMias(ids.size ? todas.filter((x) => ids.has(x.id)) : todas);
     })();
   }, []);
+  useEffect(() => { if (!ok) return; const t = setTimeout(() => setOk(null), 4000); return () => clearTimeout(t); }, [ok]);
 
   const cargar = useCallback(async () => {
     setCargando(true); setMsg(null);
@@ -75,21 +89,42 @@ export default function Gastos() {
   useEffect(() => { const h = setTimeout(cargar, 250); return () => clearTimeout(h); }, [cargar]);
 
   const total = useMemo(() => filas.reduce((s, x) => s + Number(x.importe), 0), [filas]);
-  const porCategoria = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const x of filas) m.set(x.categoria ?? "Sin categoría", (m.get(x.categoria ?? "Sin categoría") ?? 0) + Number(x.importe));
-    return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [filas]);
+  const resumen = useMemo(() => resumenGastos(filas), [filas]);
   const porForma = useMemo(() => FORMAS_GASTO.map((f) => [f, filas.filter((x) => x.forma === f).reduce((s, x) => s + Number(x.importe), 0)] as const), [filas]);
-  const max = porCategoria[0]?.[1] ?? 1;
+
+  const [exportando, setExportando] = useState(false);
+  const exportar = async () => {
+    setExportando(true);
+    try {
+      const dmy = (d: string) => d.split("-").reverse().join("/");
+      const s = sucursales.find((x) => x.id === sucursal);
+      const wb = await libroGastos(filas.map((x) => ({
+        fecha: fechaMx(x.fecha), sucursal: x.sucursales ? `${x.sucursales.codigo} - ${x.sucursales.nombre}` : "", categoria: x.categoria, concepto: x.concepto,
+        proveedor: x.proveedor, forma: x.forma, importe: x.importe, con_factura: x.con_factura, factura_folio: x.factura_folio,
+        registro: x.usuario_id ? nombres[x.usuario_id] ?? "" : "", corte: x.corte_id ? "Cerrado" : "En curso",
+      })), {
+        periodo: `Del ${dmy(desde || "—")} al ${dmy(hasta || "—")}${categoria ? ` · ${categoria}` : ""}${forma ? ` · ${FORMAS_PAGO[forma] ?? forma}` : ""}`,
+        sucursal: s ? `${s.codigo} - ${s.nombre}` : "Todas las sucursales", formas: FORMAS_PAGO,
+      });
+      await descargarLibro(wb, `gastos${s ? `-${s.codigo}` : ""}-${desde}-a-${hasta}.xlsx`);
+    } catch (e) { setMsg(mensajeError(e)); } finally { setExportando(false); }
+  };
 
   return (
     <div className="p-3 sm:p-5 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-xl font-semibold">Gastos</h1>
-        <Link href="/finanzas/corte" className="btn-primario">+ Registrar gasto (en el corte de caja)</Link>
+        <div className="flex gap-2 flex-wrap">
+          <button className="px-4 py-2 rounded border border-[var(--borde)]" disabled={!filas.length || exportando} onClick={exportar}>{exportando ? "Exportando…" : "Exportar a Excel"}</button>
+          <button className="btn-primario" disabled={!mias.length} onClick={() => setRegistrando(true)}>+ Registrar gasto</button>
+        </div>
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
+      {ok && <div role="status" className="rounded px-4 py-2 bg-emerald-100 text-emerald-900">{ok}</div>}
+      {registrando && (
+        <GastoDialogo sucursales={mias} sucursal={sucursal || undefined} formaInicial="transferencia" onCerrar={() => setRegistrando(false)}
+          onGuardado={async () => { setRegistrando(false); setOk("Gasto registrado."); await cargar(); }} />
+      )}
 
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_1fr] items-end text-sm">
         <label>Buscar<input className="campo" placeholder="Concepto o proveedor" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
@@ -102,7 +137,8 @@ export default function Gastos() {
         <label>Hasta<input type="date" className="campo" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
         <label>Categoría
           <select className="campo" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
-            <option value="">Todas</option>{CATEGORIAS_GASTO.map((c) => <option key={c}>{c}</option>)}
+            <option value="">Todas</option>
+            {GRUPOS_GASTO.map((g) => <optgroup key={g.grupo} label={g.grupo}>{g.categorias.map((c) => <option key={c}>{c}</option>)}</optgroup>)}
           </select>
         </label>
         <label>Factura
@@ -161,16 +197,18 @@ export default function Gastos() {
           </div>
           <div>
             <h2 className="font-medium mb-2">Por categoría</h2>
-            {porCategoria.length === 0 ? <div className="text-[var(--tenue)]">—</div> : (
-              <ul className="flex flex-col gap-2">
-                {porCategoria.map(([c, v]) => (
-                  <li key={c}>
-                    <div className="flex justify-between"><span>{c}</span><span>{$(v)}</span></div>
-                    <div className="h-1.5 rounded bg-[var(--resalte)]"><div className="h-1.5 rounded" style={{ width: `${(v / max) * 100}%`, background: "var(--acento)" }} /></div>
-                  </li>
+            {[...resumen.grupos, ...(resumen.otras.length ? [{ grupo: "Otras categorías", categorias: resumen.otras, total: resumen.otras.reduce((a, x) => a + x.importe, 0) }] : [])].map((g) => (
+              <div key={g.grupo} className="mb-3">
+                <div className="flex justify-between px-2 py-1 font-medium rounded" style={{ background: "var(--resalte)" }}><span>{g.grupo}</span><span>{$(g.total)}</span></div>
+                {g.categorias.map((c) => (
+                  <button key={c.categoria} className={`w-full flex justify-between px-2 py-0.5 text-left hover:underline ${c.importe ? "" : "text-[var(--tenue)]"}`}
+                    title="Filtrar por esta categoría" onClick={() => setCategoria(categoria === c.categoria ? "" : c.categoria)}>
+                    <span>{c.categoria}</span><span>{c.importe ? $(c.importe) : "—"}</span>
+                  </button>
                 ))}
-              </ul>
-            )}
+              </div>
+            ))}
+            <div className="flex justify-between px-2 py-1 font-semibold rounded bg-orange-100"><span>Total de gastos</span><span>{$(resumen.total)}</span></div>
           </div>
           <div>
             <h2 className="font-medium mb-1">Por forma de pago</h2>
