@@ -1,13 +1,15 @@
 "use client";
 /**
  * Configuración › Empresa y documentos
- * Datos que aparecen en la remisión: emisor, RFC, teléfono, logotipos (hasta 6), condiciones generales,
+ * Datos que aparecen en la remisión: nombre comercial y su logotipo, emisor, RFC, teléfono, logotipos de marcas
+ * (hasta 6, en el pie), condiciones generales por secciones,
  * y por sucursal: dirección, C.P., teléfono y lugar de expedición. Incluye vista previa del PDF.
  */
 import { useCallback, useEffect, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { EMPRESA_VACIA, EmpresaDoc, VentaDoc, cargarEmpresa, generarPdf } from "@/lib/documentoVenta";
 import { TEMPORADAS, temporadaDe, type Temporada } from "@/lib/temporadas";
+import { imagenComoDataUrl } from "@/lib/imagenes";
 
 interface SucursalDoc { id: string; codigo: string; nombre: string; direccion: string | null; cp_expedicion: string | null; telefono: string | null; lugar_expedicion: string | null }
 
@@ -27,18 +29,29 @@ async function logoComoDataUrl(archivo: File): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-const ventaEjemplo = (empresa: EmpresaDoc, s: SucursalDoc | undefined): VentaDoc => ({
-  id: "ejemplo", serie: s ? `${s.codigo}V` : "PV", folio: 1, fecha: new Date().toISOString(), tipo: "contado", estado: "confirmada",
-  subtotal: "620.69", descuento: "0", ieps: "0", iva: "99.31", total: "720.00", pagado: "720.00", saldo: "0", cambio: "0",
-  vencimiento: null, comentarios: "Ejemplo de notas de la venta", motivo_cancelacion: null, factura_uuid: null,
-  sucursal: s ?? { codigo: "P", nombre: "PRINCIPAL", direccion: null, cp_expedicion: null, telefono: null, lugar_expedicion: null },
-  almacen: "ALMACÉN PRINCIPAL",
-  cliente: { nombre: "Público en General", razon_social: "Público en General", rfc: "XAXX010101000", correo_facturas: null, telefono: null, es_publico_general: true },
-  empresa,
-  partidas: [{ renglon: 1, sku: "DEMO-001", nombre: "PRODUCTO DE EJEMPLO 60X60", unidad: "CAJA", unidad_base: "M2", factor: "1.44", cantidad: "2",
-    cantidad_base: "2.88", cantidad_entregada: "2", precio_unitario: "360", descuento: "0", total: "720.00", iva_tasa: "0.16", ieps_tasa: "0", vendida_sin_existencia: false }],
-  pagos: [{ forma: "tarjeta_debito", importe: "720.00", referencia: null }],
+const partidaEjemplo = (renglon: number, sku: string, nombre: string, unidad: string, cantidad: number, precio: number, m2PorCaja?: string): VentaDoc["partidas"][number] => ({
+  renglon, sku, nombre, unidad, unidad_base: unidad, factor: "1", cantidad: String(cantidad), cantidad_base: String(cantidad), cantidad_entregada: "0",
+  precio_unitario: String(precio), descuento: "0", total: (cantidad * precio).toFixed(2), iva_tasa: "0", ieps_tasa: "0", vendida_sin_existencia: false,
+  almacen: "Almacén principal", ...(m2PorCaja ? { m2_por_pieza: Number(m2PorCaja) / 4, m2_por_caja: m2PorCaja } : {}),
 });
+const ventaEjemplo = (empresa: EmpresaDoc, s: SucursalDoc | undefined): VentaDoc => {
+  const partidas = [
+    partidaEjemplo(1, "EJ-01", "Porcelanato gris 60×60 · 1ra", "M2", 21.6, 265, "1.44"),
+    partidaEjemplo(2, "EJ-02", "Adhesivo gris 20 kg", "PIEZA", 12, 145),
+    partidaEjemplo(3, "EJ-03", "Boquilla gris claro 5 kg", "PIEZA", 6, 120),
+  ];
+  const total = partidas.reduce((x, p) => x + Number(p.total), 0).toFixed(2);
+  return {
+    id: "ejemplo", serie: s ? `${s.codigo}V` : "PV", folio: 1, fecha: new Date().toISOString(), tipo: "contado", estado: "confirmada",
+    subtotal: total, descuento: "0", ieps: "0", iva: "0", total, pagado: "5000.00", saldo: (Number(total) - 5000).toFixed(2), cambio: "0",
+    vencimiento: null, comentarios: "Ejemplo de notas de la venta: entregar por la tarde y llamar antes de llegar.", motivo_cancelacion: null, factura_uuid: null,
+    sucursal: s ?? { codigo: "P", nombre: "PRINCIPAL", direccion: null, cp_expedicion: null, telefono: null, lugar_expedicion: null },
+    almacen: "Almacén principal",
+    cliente: { nombre: "Público en General", razon_social: "Público en General", rfc: "XAXX010101000", correo_facturas: null, telefono: null, es_publico_general: true },
+    empresa, partidas,
+    pagos: [{ forma: "efectivo", importe: "5000.00", referencia: null }],
+  };
+};
 
 export default function EmpresaDocumentos() {
   const [e, setE] = useState<EmpresaDoc>(EMPRESA_VACIA);
@@ -83,6 +96,11 @@ export default function EmpresaDocumentos() {
       if (error && /nombre_emisor|condiciones_venta|remision_|column/.test(error.message))
         throw new Error("Falta ejecutar en Supabase las migraciones 20261112000010_documentos.sql y 20261112000011_logos.sql.");
       if (error) throw error;
+      const fc = await sb.from("empresa").update({ nombre_comercial: e.nombre_comercial?.trim() || null, logo_principal: e.logo_principal ?? null }).eq("id", 1);
+      if (fc.error) {
+        if (/nombre_comercial|logo_principal/.test(fc.error.message)) throw new Error("Para el nombre comercial y el logotipo del encabezado ejecuta en Supabase la migración 20261216000081_remision_formato.sql.");
+        throw fc.error;
+      }
       const dt = await sb.from("empresa").update({ decoracion_temporada: e.decoracion_temporada }).eq("id", 1);
       if (dt.error) {
         if (/decoracion_temporada/.test(dt.error.message)) throw new Error("Para activar o desactivar la decoración de temporada ejecuta en Supabase la migración 20261120000045_decoracion_temporada.sql.");
@@ -119,12 +137,32 @@ export default function EmpresaDocumentos() {
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-4 sm:p-6">
         <div className="barra-seccion">Encabezado de la remisión</div>
         <div className="grid gap-3 sm:grid-cols-2 mt-3">
-          {campo("nombre_emisor", "Nombre del emisor (como aparece arriba)")}
+          {campo("nombre_comercial", "Nombre comercial (grande, arriba a la izquierda)", "p. ej. Pisos y Azulejos de Jalpan")}
+          {campo("nombre_emisor", "Nombre del emisor (abajo del nombre comercial, con el RFC)")}
           {campo("razon_social", "Razón social (constancia fiscal)")}
           {campo("rfc", "RFC")}
           {campo("telefono", "Teléfono general")}
           {campo("remision_titulo", "Título del documento", "Remisión")}
-          <div className="text-sm sm:col-span-2">Logotipos (PNG o JPG, hasta 6; se acomodan en cuadrícula en el orden que tengan aquí)
+          <div className="text-sm sm:col-span-2">Logotipo del encabezado (a la izquierda del nombre comercial; si es cuadrado o redondo se ve mejor)
+            <div className="flex flex-wrap items-center gap-3 mt-1">
+              {e.logo_principal
+                // eslint-disable-next-line @next/next/no-img-element -- data URL local
+                ? <img src={e.logo_principal} alt="Logotipo del encabezado" className="h-16 max-w-40 object-contain border border-[var(--borde)] rounded p-1" />
+                : <span className="text-[var(--tenue)]">Sin logotipo</span>}
+              {admin && (
+                <label className="cursor-pointer underline">{e.logo_principal ? "Cambiar" : "+ Agregar logotipo"}
+                  <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={async (ev) => {
+                    const f = ev.target.files?.[0]; ev.target.value = "";
+                    if (!f) return;
+                    try { const src = await imagenComoDataUrl(f, 480, 480, 600_000); setE((x) => ({ ...x, logo_principal: src })); }
+                    catch (err) { setMsg({ tipo: "error", texto: mensajeError(err) }); }
+                  }} />
+                </label>
+              )}
+              {admin && e.logo_principal && <button className="underline text-[var(--peligro)]" onClick={() => setE((x) => ({ ...x, logo_principal: null }))}>Quitar</button>}
+            </div>
+          </div>
+          <div className="text-sm sm:col-span-2">Logotipos de marcas (PNG o JPG, hasta 6; van en el pie de la hoja, en el orden que tengan aquí)
             <div className="flex flex-wrap items-center gap-3 mt-1">
               {e.logos.map((src, i) => (
                 <div key={i} className="flex flex-col items-center gap-1 border border-[var(--borde)] rounded p-1">
@@ -179,12 +217,13 @@ export default function EmpresaDocumentos() {
         </div>
 
         <div className="barra-seccion mt-6">Pie de la remisión</div>
-        <label className="text-sm block mt-3">Condiciones generales (se imprimen al final de cada remisión)
+        <label className="text-sm block mt-3">Condiciones generales (se imprimen al final de cada remisión, en tres columnas)
+          <span className="block text-xs text-[var(--tenue)]">Escribe el título de cada sección en su propia línea (p. ej. «Entrega»), abajo un párrafo por línea, y deja una línea vacía entre secciones.</span>
           <textarea className="campo h-48 font-mono text-xs" disabled={!admin} value={e.condiciones_venta ?? ""}
             onChange={(ev) => setE((x) => ({ ...x, condiciones_venta: ev.target.value }))} />
         </label>
         <div className="flex flex-col gap-2 mt-3 text-sm">
-          <label><input type="checkbox" disabled={!admin} checked={e.remision_firma} onChange={(ev) => setE((x) => ({ ...x, remision_firma: ev.target.checked }))} /> Imprimir fecha y línea de firma del cliente</label>
+          <label><input type="checkbox" disabled={!admin} checked={e.remision_firma} onChange={(ev) => setE((x) => ({ ...x, remision_firma: ev.target.checked }))} /> Imprimir «Antes de firmar, revise» y la línea de firma del cliente</label>
           <label><input type="checkbox" disabled={!admin} checked={e.remision_desglosa_iva} onChange={(ev) => setE((x) => ({ ...x, remision_desglosa_iva: ev.target.checked }))} /> Desglosar I.V.A. en la remisión
             <span className="text-[var(--tenue)]"> (si no se marca, los precios se muestran con IVA incluido e “I.V.A. 0%”, como en las notas actuales)</span></label>
         </div>

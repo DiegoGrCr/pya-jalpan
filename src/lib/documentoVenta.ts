@@ -1,13 +1,14 @@
 /**
  * Documento de una venta guardada (remisión): carga los datos y genera el PDF (carta o ticket).
  * El PDF se arma en el navegador con jsPDF, sin enviar datos a servicios externos.
- * Distribución de la hoja carta: emisor y folio arriba, cuadros de Receptor y datos del documento,
- * partidas, importe con letra y totales, notas, condiciones generales y firma del cliente.
+ * Hoja carta: logotipo y nombre comercial, franja de colores, cliente y entrega, productos, importe con letra,
+ * forma de pago, notas y totales; condiciones en tres columnas, revisión y firma del cliente; marcas en el pie.
  */
 import { supabase } from "@/lib/supabase/client";
 import { decorarPagina, temporadaDe, type Temporada } from "@/lib/temporadas";
 import { fmtCantidad, mxn, nombreConCaja } from "@/lib/unidades";
-import { fechaCorta, fechaLarga, importeConLetra } from "@/lib/letras";
+import { fechaCorta, importeConLetra } from "@/lib/letras";
+import { nombrePropio, repartirColumnas, seccionesCondiciones, telefonoBonito, unidadBonita } from "@/lib/condiciones";
 
 export const FORMAS_PAGO: Record<string, string> = {
   efectivo: "Efectivo", transferencia: "Transferencia", tarjeta_debito: "Tarjeta de débito",
@@ -33,7 +34,11 @@ export interface EmpresaDoc {
   condiciones_venta: string | null; remision_titulo: string; remision_firma: boolean; remision_desglosa_iva: boolean;
   /** Adornos de temporada en remisión y cotización (0045); activado por omisión */
   decoracion_temporada: boolean;
+  /** Formato carta (0081): nombre grande del encabezado y su logotipo; los de `logos` van al pie */
+  nombre_comercial?: string | null; logo_principal?: string | null;
 }
+/** Envío de la Agenda ligado a la venta: llena «Entrega», «Domicilio» y «Chofer» en la hoja */
+export interface EnvioDoc { fecha: string | null; hora: string | null; destino: string | null; direccion: string | null; chofer: string | null; telefono: string | null; estado: string }
 export interface VentaDoc {
   id: string; serie: string; folio: number; fecha: string; tipo: "contado" | "credito"; estado: "confirmada" | "cancelada";
   subtotal: string; descuento: string; ieps: string; iva: string; total: string; pagado: string; saldo: string; cambio: string;
@@ -45,8 +50,9 @@ export interface VentaDoc {
   capturo?: string | null;
   sucursal: { codigo: string; nombre: string; cp_expedicion: string | null; direccion: string | null; telefono: string | null; lugar_expedicion: string | null };
   almacen: string;
-  cliente: { nombre: string; razon_social: string | null; rfc: string | null; correo_facturas: string | null; telefono: string | null; es_publico_general: boolean };
+  cliente: { nombre: string; razon_social: string | null; rfc: string | null; correo_facturas: string | null; telefono: string | null; es_publico_general: boolean; direccion?: string | null };
   empresa: EmpresaDoc;
+  envio?: EnvioDoc | null;
   partidas: PartidaDoc[]; pagos: PagoDoc[];
   /** Forzar una temporada (vista previa); sin definir = la de la fecha si está activada */
   temporada?: Temporada | null;
@@ -85,7 +91,7 @@ const PROD = "sku, nombre, unidad_base, m2_por_caja, piezas_por_caja, formato", 
 const consultaVenta = (sucursal: string, prod = PROD) => `id, serie, folio, fecha, tipo, estado, subtotal, descuento, ieps, iva, total, pagado, saldo, cambio,
   vencimiento, comentarios, motivo_cancelacion, factura_uuid,
   sucursales(${sucursal}), almacenes(nombre),
-  clientes(nombre, razon_social, rfc, correo_facturas, telefono, es_publico_general),
+  clientes(nombre, razon_social, rfc, correo_facturas, telefono, es_publico_general, direccion),
   venta_partidas(renglon, unidad_nombre, factor, cantidad, cantidad_base, cantidad_entregada, precio_unitario, descuento, total,
     iva_tasa, ieps_tasa, vendida_sin_existencia, productos(${prod})),
   venta_pagos(id, forma, importe, referencia, fecha)`;
@@ -109,7 +115,10 @@ export async function cargarEmpresa(): Promise<EmpresaDoc> {
     // Decoración de temporada (0045): consulta aparte; si falta la migración queda activada
     const dt = await sb.from("empresa").select("decoracion_temporada").maybeSingle();
     const decoracion_temporada = dt.error ? true : (dt.data as { decoracion_temporada?: boolean } | null)?.decoracion_temporada !== false;
-    return { ...EMPRESA_VACIA, ...resto, logos, decoracion_temporada };
+    // Nombre comercial y logotipo del encabezado (0081); si falta la migración quedan vacíos
+    const fc = await sb.from("empresa").select("nombre_comercial, logo_principal").maybeSingle();
+    const formato = fc.error ? {} : (fc.data ?? {}) as Pick<EmpresaDoc, "nombre_comercial" | "logo_principal">;
+    return { ...EMPRESA_VACIA, ...resto, logos, decoracion_temporada, ...formato };
   }
   return EMPRESA_VACIA;
 }
@@ -155,9 +164,13 @@ export async function cargarVenta(id: string): Promise<VentaDoc | null> {
   const almacenDe = (r: number) => alm.error ? null
     : ((alm.data ?? []) as unknown as { renglon: number; almacenes: { nombre: string } | null }[]).find((x) => x.renglon === r)?.almacenes?.nombre
       ?? almacenes?.nombre ?? null;   // renglones anteriores a 0028: el almacén de la venta
+  // Envío de la Agenda (0059/0067): el vigente más reciente
+  const env = await sb.from("envio_ventas").select("envios(fecha, hora, destino, direccion, chofer, telefono, estado)").eq("venta_id", id);
+  const envio = env.error ? null : ((env.data ?? []) as unknown as { envios: EnvioDoc | null }[]).map((x) => x.envios)
+    .filter((e): e is EnvioDoc => !!e && e.estado !== "cancelado").sort((a, b) => (b.fecha ?? "9999").localeCompare(a.fecha ?? "9999"))[0] ?? null;
   return {
     ...resto, orden_compra: ext?.orden_compra ?? null, capturo, sucursal: sucursales, almacen: almacenes?.nombre ?? "", cliente: clientes,
-    empresa,
+    empresa, envio,
     partidas: [...venta_partidas].sort((a, b) => a.renglon - b.renglon).map(({ productos, unidad_nombre, ...p }) => ({
       ...p, sku: productos.sku, nombre: desc[p.renglon] ?? productos.nombre, unidad_base: productos.unidad_base, unidad: unidad_nombre,
       m2_por_pieza: productos.m2_por_caja && productos.piezas_por_caja ? Number(productos.m2_por_caja) / productos.piezas_por_caja : null,
@@ -215,134 +228,314 @@ export async function generarPdf(v: VentaDoc, formato: "carta" | "ticket80" | "t
 type Doc = import("jspdf").jsPDF;
 type AutoTable = typeof import("jspdf-autotable").autoTable;
 type RGB = [number, number, number];
-const AZUL: RGB = [15, 118, 110],   // color principal del sistema (verde azulado)
-      GRIS: RGB = [240, 240, 240], TEXTO: RGB = [60, 60, 60];
 const n2 = (x: string | number) => Number(x).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const n4 = (x: string | number) => Number(x).toLocaleString("es-MX", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-/** Precio unitario como da (4 a 6 decimales). */
-const nP = (x: string | number) => Number(x).toLocaleString("es-MX", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
 const pesos = (x: string | number) => `$${n2(x)}`;
 
+// ---------------------------------------------------------------------------
+// Hoja carta (formato de la empresa): logotipo y nombre comercial, franja de colores, cliente y entrega con
+// líneas para llenar, productos, importe con letra, forma de pago, notas y totales; condiciones en tres
+// columnas, revisión y firma del cliente abajo; pie con logotipos de marcas y número de página.
+// ---------------------------------------------------------------------------
+const NEGRO: RGB = [17, 17, 17], OSCURO: RGB = [45, 45, 45], MEDIO: RGB = [88, 88, 88], CLARO: RGB = [200, 200, 200];
+const FRANJA: RGB[] = [[214, 32, 91], [236, 100, 86], [245, 200, 115], [64, 166, 152], [24, 134, 185]];
+const PT = 25.4 / 72;   // mm por punto tipográfico
+/** Cantidad: entera sin decimales; con fracción, de 2 a 4 decimales (21.60, 45.1757) */
+const cantidadCarta = (x: string | number) => {
+  const n = Math.round(Number(x) * 10000) / 10000;
+  return Number.isInteger(n) ? n.toLocaleString("es-MX") : n.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+};
+/** «VEINTE PESOS 00/100 M.N.» → «Veinte pesos 00/100 M.N.» */
+const letraOracion = (s: string) => { const l = s.toLowerCase().replace(/m\.n\.?/g, "M.N."); return l.charAt(0).toUpperCase() + l.slice(1); };
+/** Precio unitario: 2 decimales, hasta 4 si los trae (p. ej. sin IVA desglosado) */
+const precioCarta = (x: number) => `$${x.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+
+/** Texto con partes en negritas que se acomoda en renglones. Devuelve la línea base del último renglón. */
+function textoRico(doc: Doc, partes: { t: string; b?: boolean }[], x: number, y: number, ancho: number, tam: number, lh: number, color: RGB, dibujar = true): number {
+  let cx = x, cy = y;
+  for (const { t, b } of partes) {
+    doc.setFont("helvetica", b ? "bold" : "normal").setFontSize(tam).setTextColor(...color);
+    for (const w of t.split(/(\s+)/)) {
+      if (!w) continue;
+      const espacio = /^\s+$/.test(w), ww = doc.getTextWidth(espacio ? " " : w);
+      if (!espacio && cx > x && cx + ww > x + ancho) { cx = x; cy += lh; }
+      if (espacio) { if (cx > x) cx += ww; continue; }
+      if (dibujar) doc.text(w, cx, cy);
+      cx += ww;
+    }
+  }
+  return cy;
+}
+
+/** Logotipo del encabezado dentro de un alto dado (los anchos, hasta 2.5 veces el alto). Devuelve el ancho usado. */
+function logoEncabezado(doc: Doc, src: string | null | undefined, x: number, y: number, alto: number): number {
+  if (!src) return 0;
+  try {
+    const prop = doc.getImageProperties(src);
+    const k = Math.min(alto / prop.height, (alto * 2.5) / prop.width), w = prop.width * k, h = prop.height * k;
+    doc.addImage(src, prop.fileType, x, y + (alto - h) / 2, w, h, undefined, "FAST");
+    return w;
+  } catch { return 0; }   // imagen inválida: se omite
+}
+
+/** Logotipos de marcas en el pie, centrados en [x0, x1]. */
+function logosPie(doc: Doc, logos: string[], x0: number, x1: number, yc: number, alto: number) {
+  const items = logos.slice(0, 6).map((src) => {
+    try { const p = doc.getImageProperties(src); const k = Math.min(alto / p.height, 26 / p.width); return { src, p, w: p.width * k, h: p.height * k }; } catch { return null; }
+  }).filter((x): x is NonNullable<typeof x> => !!x);
+  if (!items.length) return;
+  const sep = 6;
+  let total = items.reduce((s, i) => s + i.w, 0) + sep * (items.length - 1);
+  const f = Math.min(1, (x1 - x0) / total);
+  total *= f;
+  let x = (x0 + x1) / 2 - total / 2;
+  for (const i of items) {
+    doc.addImage(i.src, i.p.fileType, x, yc - (i.h * f) / 2, i.w * f, i.h * f, undefined, "FAST");
+    x += (i.w + sep) * f;
+  }
+}
+
 function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
-  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 5, PIE = 16;
-  const mitad = W / 2;
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12.7, D = W - M;
+  const PIE = H - 15.9;   // línea del pie
   const imp = importesImpresos(v);
-  doc.setTextColor(...TEXTO);
-  const nuevaPaginaSi = (y: number, alto: number) => { if (y + alto > H - PIE) { doc.addPage(); return 15; } return y; };
+  const fuente = (estilo: "normal" | "bold", tam: number, color: RGB) => doc.setFont("helvetica", estilo).setFontSize(tam).setTextColor(...color);
+  const linea = (x0: number, y0: number, x1: number, y1: number, color: RGB, grosor: number) => doc.setDrawColor(...color).setLineWidth(grosor).line(x0, y0, x1, y1);
+  const esRemision = !v.esCotizacion;
 
-  // ---------- Encabezado: logotipo a la izquierda, folio y emisor a la derecha ----------
-  doc.setFillColor(...AZUL).rect(mitad, 12, W - M - mitad, 6.5, "F");
-  doc.setTextColor(255).setFont("helvetica", "normal").setFontSize(11.5).text(tituloDe(v), W - M - 2, 16.6, { align: "right" });
-  doc.setTextColor(...TEXTO).setFontSize(8);
-  const emisor = [emisorDe(v), v.empresa.rfc ? `RFC: ${v.empresa.rfc}` : "",
-    (v.sucursal.telefono || v.empresa.telefono) ? `Tel.: ${v.sucursal.telefono || v.empresa.telefono}` : "",
-    ...(v.sucursal.direccion ? doc.splitTextToSize(`${v.sucursal.direccion}${v.sucursal.cp_expedicion ? ` C.P ${v.sucursal.cp_expedicion}` : ""}`, W - M - mitad - 4) as string[] : []),
-    v.sucursal.lugar_expedicion ?? ""].filter(Boolean);
-  let yd = 22.5;
-  for (const l of emisor) { doc.text(l, W - M - 2, yd, { align: "right" }); yd += 3.6; }
-
-  const yl = dibujarLogos(doc, v.empresa.logos, M, 14, mitad - M - 8, 32);
-
-  // ---------- Cuadros: Receptor | datos del documento ----------
-  let y = Math.max(yd, yl) + 2;
-  const anchoCaja = mitad - M - 3, altoCaja = 25;
-  doc.setFillColor(...GRIS).rect(M, y, anchoCaja, altoCaja, "F").rect(mitad, y, W - M - mitad, altoCaja, "F");
-  doc.setTextColor(...AZUL).setFontSize(10.5).text("Receptor", M + 2, y + 5.5);
-  doc.setTextColor(...TEXTO).setFont("helvetica", "normal").setFontSize(7.5);
-  const receptor = [
-    ...(doc.splitTextToSize(v.cliente.razon_social || v.cliente.nombre, anchoCaja - 6) as string[]),
-    `RFC: ${v.cliente.rfc ?? ""} Tel.: ${v.cliente.telefono ?? ""}`,
+  // ---------- Encabezado ----------
+  const comercial = v.empresa.nombre_comercial?.trim();
+  const emisor = nombrePropio(emisorDe(v));
+  const tel = telefonoBonito(v.sucursal.telefono || v.empresa.telefono);
+  const izq = [
+    [comercial ? emisor : "", v.empresa.rfc ? `RFC ${v.empresa.rfc}` : ""].filter(Boolean).join(" · "),
+    [tel ? `Tel. ${tel}` : "", `Sucursal ${v.sucursal.codigo} - ${v.sucursal.nombre}`].filter(Boolean).join(" · "),
+    v.sucursal.direccion ? `${v.sucursal.direccion}${v.sucursal.cp_expedicion ? `, C.P. ${v.sucursal.cp_expedicion}` : ""}` : "",
+  ].filter(Boolean);
+  const der = [
+    `Creación ${fechaCorta(v.fecha)} · ${v.esCotizacion ? "Vigencia" : "Vence"} ${fechaCorta((v.esCotizacion ? v.vigencia : v.vencimiento) ?? v.fecha)}`,
+    `Almacén ${v.almacen}`,
+    ...(v.tipo === "credito" ? ["Venta a crédito"] : []),
+    ...(v.orden_compra ? [`Orden de compra ${v.orden_compra}`] : []),
   ];
-  receptor.forEach((l, i) => doc.text(l, M + 2, y + 12 + i * 3.4));
+  fuente("bold", 15, NEGRO);
+  const titulo = tituloDe(v);
+  let anchoDer = doc.getTextWidth(titulo);
+  fuente("normal", 9, MEDIO);
+  for (const l of der) anchoDer = Math.max(anchoDer, doc.getTextWidth(l));
+  // derecha: título del documento y fechas
+  fuente("bold", 15, NEGRO).text(titulo, D, 15, { align: "right" });
+  fuente("normal", 9, MEDIO);
+  der.forEach((l, i) => doc.text(l, D, 19.1 + i * 4, { align: "right" }));
+  // izquierda: logotipo, nombre comercial, emisor y sucursal
+  const wLogo = logoEncabezado(doc, v.empresa.logo_principal, M, 9.7, 15.3);
+  const xT = wLogo ? M + wLogo + 3.3 : M, anchoIzq = D - anchoDer - 6 - xT;
+  let tam = 15;
+  fuente("bold", tam, NEGRO);
+  const nombreArriba = comercial || emisor;
+  while (tam > 10 && doc.getTextWidth(nombreArriba) > anchoIzq) fuente("bold", (tam -= 0.5), NEGRO);
+  doc.text(doc.splitTextToSize(nombreArriba, anchoIzq)[0] as string, xT, 15);
+  fuente("normal", 9, MEDIO);
+  const izqL = izq.flatMap((l) => doc.splitTextToSize(l, anchoIzq) as string[]);
+  izqL.forEach((l, i) => doc.text(l, xT, 19.1 + i * 4));
+  // franja: mitad negra y cinco colores
+  const yF = Math.max(28.8, 19.1 + (Math.max(izqL.length, der.length) - 1) * 4 + 5.7);
+  const mitad = (D - M) / 2;
+  doc.setFillColor(...NEGRO).rect(M, yF, mitad, 1.1, "F");
+  FRANJA.forEach((c, i) => doc.setFillColor(...c).rect(M + mitad + (i * mitad) / 5, yF, mitad / 5 + 0.05, 1.1, "F"));
 
-  const datos: [string, string][] = [
-    ["Fecha de creación:", fechaCorta(v.fecha)],
-    v.esCotizacion ? ["Vigencia:", fechaCorta(v.vigencia ?? v.fecha)] : ["Fecha de Vencimiento:", fechaCorta(v.vencimiento ?? v.fecha)],
-    ["Sucursal:", `${v.sucursal.codigo} - ${v.sucursal.nombre}`],
-    ["Almacén:", v.almacen],
-  ];
-  if (v.tipo === "credito") datos.splice(2, 0, ["Condición de pago:", "Crédito"]);
-  if (v.orden_compra) datos.push(["Orden de compra:", v.orden_compra]);
-  datos.forEach(([k, val], i) => {
-    const yy = y + 5.5 + i * (datos.length > 5 ? 3.6 : datos.length > 4 ? 4.3 : 5);
-    doc.setFont("helvetica", "bold").text(k, mitad + 2, yy);
-    doc.setFont("helvetica", "normal").text(val, W - M - 2, yy, { align: "right" });
+  // ---------- Cliente y entrega (líneas para llenar a mano si no hay dato) ----------
+  const campo = (etq: string, xEtq: number, xL0: number, xL1: number, yy: number, valor?: string | null) => {
+    fuente("normal", 9, OSCURO).text(etq, xEtq, yy);
+    linea(xL0, yy + 0.9, xL1, yy + 0.9, [140, 140, 140], 0.25);
+    if (valor) fuente("normal", 9, NEGRO).text(doc.splitTextToSize(valor, xL1 - xL0 - 1.5)[0] as string, xL0 + 1, yy);
+  };
+  let y = yF + 1.1 + 8.2;
+  const xTel = 95.1;
+  fuente("normal", 9, OSCURO).text("Cliente", M, y);
+  let x = M + doc.getTextWidth("Cliente") + 2.2;
+  const rfc = v.cliente.rfc ? ` · RFC ${v.cliente.rfc}` : "";
+  const anchoRfc = doc.getTextWidth(rfc);
+  let tamC = 9;
+  const nombreCli = v.cliente.razon_social || v.cliente.nombre;
+  fuente("bold", tamC, NEGRO);
+  while (tamC > 7.5 && doc.getTextWidth(nombreCli) > xTel - 3 - x - anchoRfc) fuente("bold", (tamC -= 0.5), NEGRO);
+  const nombreCorto = doc.getTextWidth(nombreCli) > xTel - 3 - x - anchoRfc
+    ? `${(doc.splitTextToSize(nombreCli, xTel - 6 - x - anchoRfc)[0] as string).trim()}…` : nombreCli;
+  doc.text(nombreCorto, x, y);
+  x += doc.getTextWidth(nombreCorto);
+  fuente("normal", 9, OSCURO).text(rfc, x, y);
+  const envio = v.envio ?? null;
+  const telCli = v.cliente.telefono || envio?.telefono;
+  campo("Tel.", xTel, 101.4, esRemision ? 146.8 : D, y, telCli ? telefonoBonito(telCli) : null);
+  if (esRemision) {
+    campo("Entrega", 151.3, 163.4, D, y, envio?.fecha ? `${fechaCorta(envio.fecha)}${envio.hora ? ` ${envio.hora}` : ""}` : null);
+    y += 6.2;
+    const domicilio = [envio?.direccion, envio?.destino && envio.destino !== "Por definir" ? envio.destino : null].filter(Boolean).join(", ") || v.cliente.direccion;
+    campo("Domicilio", M, 26.9, 145.8, y, domicilio);
+    campo("Chofer", 150, 161, D, y, envio?.chofer);
+  }
+  y += 4.9;
+
+  // ---------- Productos ----------
+  const COLS = [23.5, 17, 16.5, 82.5, 26.5, 24.5];   // Cód., Cant., Unidad, Descripción, Precio, Importe (190.5 mm)
+  const PAD = { top: 1.4, bottom: 1.4, left: 2.1, right: 2.3 };
+  const anchoDesc = COLS[3] - PAD.left - PAD.right;
+  const TN = 9.5, TS = 7.5, LH = 1.15;
+  fuente("normal", TN, NEGRO);
+  const anchoCod = Math.max(...imp.filas.map(({ p }) => doc.getTextWidth(p.sku)), 1);
+  const tamCod = Math.max(7.5, Math.min(TN, (TN * (COLS[0] - PAD.left - 1.2)) / anchoCod));
+  const desc = imp.filas.map(({ p }) => {
+    // m² que trae la caja separado con « · » (como en el ejemplo), si el nombre no lo trae ya
+    const base = nombreConCaja(p.nombre, null, p.formato), conCaja = p.m2_por_pieza ? nombreConCaja(p.nombre, p.m2_por_caja, p.formato) : base;
+    const nombre = conCaja !== base && conCaja.startsWith(`${base} `) ? `${base} · ${conCaja.slice(base.length + 1)}` : conCaja;
+    const sub = [
+      ...(p.comentario ? [p.comentario] : []),
+      ...(!p.m2_por_pieza && p.unidad !== p.unidad_base ? [`= ${fmtCantidad(p.cantidad_base, 4)} ${unidadBonita(p.unidad_base)}`] : []),
+      ...(p.almacen ? [`Sale de: ${p.almacen}`] : []),
+    ].join(" · ");
+    fuente("bold", TN, NEGRO);
+    const ln = doc.splitTextToSize(nombre, anchoDesc) as string[];
+    fuente("normal", TS, MEDIO);
+    const ls = sub ? doc.splitTextToSize(sub, anchoDesc) as string[] : [];
+    return { ln, ls, alto: ln.length * TN * PT * LH + ls.length * TS * PT * LH };
   });
-  y += altoCaja + 7;
-
-  // ---------- Partidas ----------
   autoTable(doc, {
-    startY: y, margin: { left: M, right: M, bottom: PIE },
-    head: [["Cód.", "Cant.", "Unidad.", "Descripción", "Precio\nUnitario", "Importe"]],
-    body: imp.filas.map(({ p, precio, importe }) => [
-      p.sku, n4(p.cantidad), p.unidad,
-      [p.m2_por_pieza ? nombreConCaja(p.nombre, p.m2_por_caja, p.formato)   // pisos: m² que trae la caja, como en las notas
-        : p.unidad !== p.unidad_base ? `${nombreConCaja(p.nombre, null, p.formato)} (${fmtCantidad(p.cantidad_base, 4)} ${p.unidad_base})` : nombreConCaja(p.nombre, null, p.formato),
-        ...(p.comentario ? [p.comentario] : []),
-        ...(p.almacen ? [`Sale de: ${p.almacen}`] : []),   // bodega de donde sale cada renglón
-        ].join("\n"),
-      nP(precio), n4(importe),
-    ]),
+    startY: y, margin: { left: M, right: M, top: 12.7, bottom: H - PIE + 3 },
+    head: [["Cód.", "Cant.", "Unidad", "Descripción", "Precio unitario", "Importe"]],
+    body: imp.filas.map(({ p, precio, importe }) => [p.sku, cantidadCarta(p.cantidad), unidadBonita(p.unidad), "", precioCarta(precio), pesos(importe)]),
     theme: "plain", rowPageBreak: "avoid",
-    styles: { fontSize: 8, cellPadding: { top: 1.6, bottom: 1.6, left: 1.2, right: 1.2 }, textColor: TEXTO, valign: "middle" },
-    headStyles: { fillColor: AZUL, textColor: 255, fontStyle: "bold", halign: "center", valign: "middle", fontSize: 8 },
-    columnStyles: { 0: { halign: "center", cellWidth: 20 }, 1: { halign: "center", cellWidth: 18 }, 2: { halign: "center", cellWidth: 25 },
-      3: { halign: "center" }, 4: { halign: "center", cellWidth: 26 }, 5: { halign: "center", cellWidth: 27 } },
+    styles: { font: "helvetica", fontSize: TN, textColor: NEGRO, cellPadding: PAD, valign: "middle" },
+    headStyles: { fillColor: NEGRO, textColor: 255, fontStyle: "bold", fontSize: 9, cellPadding: { ...PAD, top: 1.8, bottom: 1.8 } },
+    columnStyles: {
+      0: { cellWidth: COLS[0], fontSize: tamCod, cellPadding: { ...PAD, right: 1.2 } }, 1: { cellWidth: COLS[1], halign: "right" }, 2: { cellWidth: COLS[2] },
+      3: { cellWidth: COLS[3] }, 4: { cellWidth: COLS[4], halign: "right" }, 5: { cellWidth: COLS[5], halign: "right" },
+    },
+    didParseCell: (d) => {
+      if (d.section === "head" && [1, 4, 5].includes(d.column.index)) d.cell.styles.halign = "right";
+      if (d.section === "body" && d.column.index === 3) {
+        d.cell.text = [];
+        d.cell.styles.minCellHeight = desc[d.row.index].alto + PAD.top + PAD.bottom;
+      }
+    },
     didDrawCell: (d) => {
       if (d.section !== "body") return;
-      doc.setDrawColor(200).line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height);
+      if (d.column.index === 3) {
+        const r = desc[d.row.index];
+        let yy = d.cell.y + (d.cell.height - r.alto) / 2;
+        fuente("bold", TN, NEGRO);
+        for (const l of r.ln) { yy += TN * PT * LH; doc.text(l, d.cell.x + PAD.left, yy - TN * PT * 0.3); }
+        fuente("normal", TS, MEDIO);
+        for (const l of r.ls) { yy += TS * PT * LH; doc.text(l, d.cell.x + PAD.left, yy - TS * PT * 0.3); }
+      }
+      linea(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height, CLARO, 0.3);
     },
   });
-  y = (doc as Doc & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 2.5;
+  y = (doc as Doc & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
 
-  // ---------- Lugar de expedición, importe con letra | totales ----------
-  const tot: [string, string, boolean?][] = [["Subtotal:", pesos(imp.subtotal)], ["Descuento:", pesos(imp.descuento)]];
-  if (imp.ieps) tot.push(["I.E.P.S.:", pesos(imp.ieps)]);
-  tot.push([`${imp.etiquetaIva}:`, pesos(imp.iva)], ["Total:", pesos(imp.total), true]);
-  if (v.tipo === "credito") tot.push(["Pagado:", pesos(v.pagado)], ["Saldo:", pesos(v.saldo), true]);
-  doc.setFontSize(9);
-  const altoTot = tot.length * 5 + 2.5;
-  y = nuevaPaginaSi(y, altoTot);
-  const xTot = W - M - 66;
-  // Recuadro gris con barra azul a la izquierda (como en la remisión de referencia)
-  doc.setFillColor(...GRIS).rect(xTot, y, W - M - xTot, altoTot, "F");
-  doc.setDrawColor(...AZUL).setLineWidth(0.8).line(xTot, y, xTot, y + altoTot).setLineWidth(0.2);
-  tot.forEach(([k, val, azul], i) => {
-    const yy = y + 4.6 + i * 5;
-    doc.setFont("helvetica", "bold").setTextColor(...(azul ? AZUL : TEXTO)).text(k, xTot + 4, yy);
-    doc.setFont("helvetica", "normal").setTextColor(...TEXTO).text(val, W - M - 2, yy, { align: "right" });
-  });
-  doc.setFontSize(8.5);
-  const izq = [
-    ...(v.sucursal.lugar_expedicion ? [`Lugar de Expedición: ${v.sucursal.lugar_expedicion}`] : []),
-    ...(doc.splitTextToSize(`Importe con letra: ${importeConLetra(v.total)}`, xTot - M - 8) as string[]),
-    ...(v.pagos.length ? doc.splitTextToSize(`Forma de pago: ${v.pagos.map((p) => `${FORMAS_PAGO[p.forma] ?? p.forma} ${pesos(p.importe)}${p.referencia ? ` (${p.referencia})` : ""}`).join(", ")}`, xTot - M - 8) as string[] : []),
-  ];
-  izq.forEach((l, i) => doc.text(l, M + 3, y + 4.6 + i * 5));
-  y += Math.max(altoTot, izq.length * 5 + 2) + 5;
+  // ---------- Medidas de lo de abajo (condiciones, revisión y firma): se acomoda al final de la hoja ----------
+  const secciones = seccionesCondiciones(v.empresa.condiciones_venta);
+  const conFirma = esRemision && v.empresa.remision_firma;
+  const hayAbajo = secciones.length > 0 || conFirma;
+  const CT = 8, CP = 7.5, CLH = 3.26, GAP = 6, anchoCol = (D - M - 2 * GAP) / 3;
+  // bloques: secciones completas si hay 3 o más; si no, párrafos (el título va con su primer párrafo)
+  type Bloque = { titulo: string | null; parrafos: string[] };
+  const bloques: Bloque[] = secciones.length >= 3 ? secciones
+    : secciones.flatMap((s) => (s.parrafos.length ? s.parrafos : [""]).map((p, i) => ({ titulo: i === 0 ? s.titulo : null, parrafos: p ? [p] : [] })));
+  const altoBloq = (b: Bloque, x0: number, y0: number, dibujar: boolean, primeroCol: boolean): number => {
+    let yy = y0;
+    if (b.titulo) {
+      if (!primeroCol) yy += 2.3;
+      if (dibujar) fuente("bold", CT, OSCURO).text(b.titulo, x0, yy);
+      yy += 4.06;
+    }
+    fuente("normal", CP, MEDIO);
+    b.parrafos.forEach((p, i) => {
+      const ls = doc.splitTextToSize(p, anchoCol) as string[];
+      if (i > 0 || (!b.titulo && !primeroCol)) yy += 0.8;
+      ls.forEach((l) => { if (dibujar) doc.text(l, x0, yy); yy += CLH; });
+    });
+    return yy - y0;
+  };
+  const grupos = repartirColumnas(bloques.map((b, i) => altoBloq(b, 0, 0, false, i === 0) + (b.titulo ? 2.3 : 0.8)), 3);
+  const altoCols = grupos.length ? Math.max(...grupos.map((g) => g.reduce((s, i, k) => s + altoBloq(bloques[i], 0, 0, false, k === 0), 0))) - CLH : 0;
+  const altoFirma = conFirma ? 8.2 + 4.9 + 10.5 + 3.8 : 0;
+  const altoAbajo = hayAbajo ? 4.4 + altoCols + altoFirma : 0;
+  const limite = PIE - 5.1;
+  /** Hasta dónde pueden llegar las notas y los totales para que lo de abajo quepa en la misma hoja */
+  const tope = hayAbajo ? limite - altoAbajo - 4.3 : PIE - 3;
 
-  // ---------- Notas ----------
-  doc.setFontSize(6.5);
-  const notas = v.comentarios ? doc.splitTextToSize(v.comentarios, W - 2 * M - 2) as string[] : [];
-  y = nuevaPaginaSi(y, 8 + notas.length * 2.7);
-  doc.setFillColor(...GRIS).rect(M, y, W - 2 * M, 6, "F");
-  doc.setTextColor(...AZUL).setFontSize(10).text("Notas", M + 1, y + 4.3);
-  doc.setTextColor(...TEXTO).setFontSize(6.5);
-  y += 8.5;
-  notas.forEach((l) => { y = nuevaPaginaSi(y, 2.7); doc.text(l, M + 1, y); y += 2.7; });
-  y += 5;
-
-  // ---------- Condiciones generales y firma ----------
-  if (v.empresa.condiciones_venta) {
-    doc.setFontSize(6.3);
-    for (const l of doc.splitTextToSize(v.empresa.condiciones_venta, W - 2 * M - 2) as string[]) { y = nuevaPaginaSi(y, 2.6); doc.text(l, M + 1, y); y += 2.6; }
+  // ---------- Importe con letra, forma de pago, notas | totales ----------
+  const xTot = 142.4, xVal = D - 2.3, anchoIzqB = 136 - M;
+  const pagos = v.pagos.filter((p) => Number(p.importe) > 0);
+  const rico: { t: string; b?: boolean }[] = [];
+  if (pagos.length) rico.push({ t: "Forma de pago: " }, { t: pagos.map((p) => `${FORMAS_PAGO[p.forma] ?? p.forma} ${pesos(p.importe)}`).join(", "), b: true });
+  else if (v.tipo === "credito") rico.push({ t: "Venta a crédito" });
+  if (!v.esCotizacion && Number(v.saldo) > 0) rico.push({ t: `${rico.length ? " · " : ""}Saldo pendiente: ` }, { t: pesos(v.saldo), b: true });
+  if (Number(v.cambio) > 0) rico.push({ t: " · Cambio: " }, { t: pesos(v.cambio), b: true });
+  fuente("normal", 9, OSCURO);
+  const letra = doc.splitTextToSize(letraOracion(importeConLetra(v.total)), anchoIzqB) as string[];
+  const notas = v.comentarios ? (fuente("normal", 9, NEGRO), doc.splitTextToSize(v.comentarios, anchoIzqB - 5.4) as string[]) : [];
+  const conNotas = esRemision || notas.length > 0;
+  // la remisión deja espacio para escribir a mano; se encoge si así cabe todo en la hoja
+  const altoNotasMin = conNotas ? Math.max(esRemision ? 12 : 0, 8.2 + notas.length * 4.06 + 1.5) : 0;
+  let altoNotas = conNotas ? Math.max(esRemision ? 24.8 : 0, altoNotasMin) : 0;
+  const finRico = (y0: number) => rico.length ? textoRico(doc, rico, M, y0, anchoIzqB, 9, 4.8, OSCURO, false) : y0 - 4.8;
+  const altoBloque = Math.max((finRico(7.1 + (letra.length - 1) * 4.8 + 4.8) - 7.1) + (conNotas ? 3.1 + altoNotas : 0), 20) + 7.1;
+  if (y + altoBloque > PIE - 3) { doc.addPage(); y = 12.7; }
+  let yl = y + 7.1;
+  fuente("normal", 9, OSCURO);
+  letra.forEach((l, i) => doc.text(l, M, yl + i * 4.8));
+  yl += (letra.length - 1) * 4.8;
+  if (rico.length) yl = textoRico(doc, rico, M, yl + 4.8, anchoIzqB, 9, 4.8, OSCURO);
+  let finIzq = yl;
+  if (conNotas) {
+    const yN = yl + 3.1;
+    if (yN + altoNotas > tope && yN + altoNotasMin <= tope) altoNotas = tope - yN;
+    doc.setDrawColor(120).setLineWidth(0.3).rect(M, yN, anchoIzqB, altoNotas);
+    fuente("bold", 9, NEGRO).text("Notas", M + 2.7, yN + 4.2);
+    fuente("normal", 9, NEGRO);
+    notas.forEach((l, i) => doc.text(l, M + 2.7, yN + 8.2 + i * 4.06));
+    finIzq = yN + altoNotas;
   }
-  if (v.empresa.remision_firma && !v.esCotizacion) {
-    y = nuevaPaginaSi(y, 20);
-    doc.setFontSize(6.3).text(fechaLarga(v.fecha), M + 1, y);
-    y += 13;
-    doc.setDrawColor(...TEXTO).line(M + 1, y, M + 60, y);
-    doc.text("FIRMA DEL CLIENTE", M + 1 + 29.5, y + 3, { align: "center" });
+  const tot: [string, string][] = [["Subtotal", pesos(imp.subtotal)], ["Descuento", pesos(imp.descuento)]];
+  if (imp.ieps) tot.push(["I.E.P.S.", pesos(imp.ieps)]);
+  tot.push([imp.etiquetaIva, pesos(imp.iva)]);
+  let yt = y + 7.1;
+  fuente("normal", 9, OSCURO);
+  tot.forEach(([k, val], i) => { doc.text(k, xTot, yt + i * 3.9); doc.text(val, xVal, yt + i * 3.9, { align: "right" }); });
+  yt += (tot.length - 1) * 3.9 + 1.8;
+  linea(xTot, yt, xVal, yt, NEGRO, 0.55);
+  yt += 5.6;
+  fuente("bold", 10, NEGRO).text("Total", xTot, yt);
+  fuente("bold", 14, NEGRO).text(pesos(imp.total), xVal, yt, { align: "right" });
+  y = Math.max(finIzq, yt + 2);
+
+  // ---------- Condiciones, revisión y firma (abajo de la hoja) ----------
+  if (hayAbajo) {
+    if (y + 4.3 + altoAbajo > limite) { doc.addPage(); y = 12.7; }
+    const ySep = Math.max(y + 4.3, limite - altoAbajo);
+    linea(M, ySep, D, ySep, CLARO, 0.3);
+    const y0 = ySep + 4.4;
+    grupos.forEach((g, c) => {
+      let yy = y0;
+      g.forEach((i, k) => { yy += altoBloq(bloques[i], M + c * (anchoCol + GAP), yy, true, k === 0); });
+    });
+    if (conFirma) {
+      let yf = y0 + altoCols + 8.2;
+      fuente("bold", 8.5, OSCURO).text("Antes de firmar, revise:", M, yf);
+      let xc = M + doc.getTextWidth("Antes de firmar, revise:") + 4.5;
+      fuente("normal", 8.5, MEDIO);
+      for (const t of ["Cantidad de cajas", "Mismo tono y calibre", "Sin roturas ni faltantes"]) {
+        doc.setDrawColor(...MEDIO).setLineWidth(0.25).rect(xc, yf - 2.3, 2.4, 2.4);
+        doc.text(t, xc + 3.6, yf);
+        xc += 3.6 + doc.getTextWidth(t) + 4.6;
+      }
+      yf += 4.9;
+      fuente("normal", 8.5, MEDIO).text(`Recibí el material amparado por esta ${(v.empresa.remision_titulo || "Remisión").toLowerCase()} a mi entera satisfacción y acepto las condiciones descritas.`, M, yf);
+      yf += 10.5;
+      linea(W / 2 - 47.6, yf, W / 2 + 47.6, yf, NEGRO, 0.35);
+      fuente("normal", 9.5, OSCURO).text("Nombre y firma del cliente", W / 2, yf + 3.8, { align: "center" });
+    }
   }
 
   // ---------- Pie, adornos de temporada y sello de cancelada en cada página ----------
@@ -350,10 +543,11 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
   const temporada = v.temporada !== undefined ? v.temporada : v.empresa.decoracion_temporada ? temporadaDe() : null;
   for (let i = 1; i <= paginas; i++) {
     doc.setPage(i);
-    if (temporada) decorarPagina(doc, temporada, W, H, v.estado !== "cancelada");
-    doc.setDrawColor(...AZUL).setLineWidth(1).line(M, H - 11, W - M, H - 11).setLineWidth(0.2);
-    doc.setTextColor(...TEXTO).setFont("helvetica", "bold").setFontSize(8.5).text(`Página ${i} de ${paginas}`, W - M, H - 7, { align: "right" });
-    doc.setFont("helvetica", "normal").setFontSize(6.5).setTextColor(130).text("Este documento no es un comprobante fiscal.", M, H - 7);
+    if (temporada) decorarPagina(doc, temporada, W, H, v.estado !== "cancelada", H - 4.5);
+    linea(M, PIE, D, PIE, CLARO, 0.3);
+    fuente("normal", 8.5, MEDIO).text("Este documento no es un comprobante fiscal.", M, PIE + 5.5);
+    doc.text(`Página ${i} de ${paginas}`, D, PIE + 5.5, { align: "right" });
+    logosPie(doc, v.empresa.logos, 80, 180, PIE + 4.8, 5.3);
     if (v.estado === "cancelada") {
       // Sello semitransparente para que el contenido siga legible
       const GState = doc.GState as unknown as new (o: { opacity: number }) => unknown;
@@ -362,31 +556,11 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
       doc.setTextColor(220, 40, 40).setFont("helvetica", "bold").setFontSize(60)
         .text("CANCELADA", W / 2, H / 2, { align: "center", angle: 30 });
       doc.restoreGraphicsState();
-      doc.setTextColor(200, 30, 30).setFont("helvetica", "bold").setFontSize(9)
-        .text(`CANCELADA${v.motivo_cancelacion ? ` · Motivo: ${v.motivo_cancelacion}` : ""}`, W / 2, H - 7, { align: "center" });
+      doc.setTextColor(200, 30, 30).setFont("helvetica", "bold").setFontSize(8.5)
+        .text(`CANCELADA${v.motivo_cancelacion ? ` · Motivo: ${v.motivo_cancelacion}` : ""}`, W / 2, H - 4.5, { align: "center" });
     }
   }
   return doc.output("blob");
-}
-
-/** Acomoda los logotipos en cuadrícula (1 → 1×1, 2 → 2×1, 3-4 → 2×2, 5-6 → 3×2). Devuelve la Y final. */
-function dibujarLogos(doc: Doc, logos: string[], x: number, y: number, ancho: number, alto: number): number {
-  const n = Math.min(logos.length, 6);
-  if (!n) return y;
-  const cols = n === 1 ? 1 : n <= 4 ? 2 : 3, filas = Math.ceil(n / cols);
-  const sep = 3, cw = (ancho - sep * (cols - 1)) / cols, ch = (alto - sep * (filas - 1)) / filas;
-  let fin = y;
-  logos.slice(0, n).forEach((src, i) => {
-    try {
-      const prop = doc.getImageProperties(src);
-      const k = Math.min(cw / prop.width, ch / prop.height), w = prop.width * k, h = prop.height * k;
-      const cx = x + (i % cols) * (cw + sep), cy = y + Math.floor(i / cols) * (ch + sep);
-      // Centrado vertical en su celda; con uno solo se alinea a la izquierda
-      doc.addImage(src, prop.fileType, n === 1 ? cx : cx + (cw - w) / 2, cy + (ch - h) / 2, w, h);
-      fin = Math.max(fin, cy + (n === 1 ? h + (ch - h) / 2 : ch));
-    } catch { /* imagen inválida: se omite */ }
-  });
-  return fin;
 }
 
 function pdfTicket(JsPDF: typeof import("jspdf").jsPDF, v: VentaDoc, ancho: 58 | 80): Blob {
@@ -454,7 +628,7 @@ export async function cargarCotizacion(id: string): Promise<CotizacionDoc | null
   const [r, empresa] = await Promise.all([
     sb.from("cotizaciones").select(`id, serie, folio, fecha, vigencia, estado, subtotal, descuento, ieps, iva, total, comentarios, venta_id, prospecto, vendedor_id,
       motivo_cancelacion, sucursales(codigo, nombre, cp_expedicion, direccion, telefono, lugar_expedicion), almacenes(nombre),
-      clientes(nombre, razon_social, rfc, correo_facturas, telefono, es_publico_general),
+      clientes(nombre, razon_social, rfc, correo_facturas, telefono, es_publico_general, direccion),
       cotizacion_partidas(renglon, unidad_nombre, factor, cantidad, cantidad_base, precio_unitario, descuento, total, iva_tasa, ieps_tasa, comentario,
         productos(${PROD}))`).eq("id", id).maybeSingle(),
     cargarEmpresa(),

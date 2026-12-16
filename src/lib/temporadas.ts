@@ -131,11 +131,11 @@ function franja(doc: Doc, t: Temporada, W: number) {
 }
 
 /** Decora la página actual: franja superior y, si hay espacio, el saludo en el pie */
-export function decorarPagina(doc: Doc, t: Temporada, W: number, H: number, conSaludo: boolean) {
+export function decorarPagina(doc: Doc, t: Temporada, W: number, H: number, conSaludo: boolean, ySaludo = H - 7) {
   franja(doc, t, W);
   if (conSaludo) {
     const c = TEMPORADAS[t].color;
-    doc.setFont("helvetica", "bolditalic").setFontSize(8).setTextColor(c[0], c[1], c[2]).text(TEMPORADAS[t].saludo, W / 2, H - 7, { align: "center" });
+    doc.setFont("helvetica", "bolditalic").setFontSize(8).setTextColor(c[0], c[1], c[2]).text(TEMPORADAS[t].saludo, W / 2, ySaludo, { align: "center" });
     doc.setFont("helvetica", "normal");
   }
 }
