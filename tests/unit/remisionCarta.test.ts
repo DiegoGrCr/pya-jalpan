@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { nombrePropio, repartirColumnas, seccionesCondiciones, telefonoBonito, unidadBonita } from "@/lib/condiciones";
 import { generarPdf, EMPRESA_VACIA, type VentaDoc, type PartidaDoc } from "@/lib/documentoVenta";
+import { TEMPORADAS, type Temporada } from "@/lib/temporadas";
 
 const nuevas = readFileSync("supabase/migrations/20261216000081_remision_formato.sql", "utf8").split("$c$")[1];
 
@@ -85,6 +86,16 @@ describe("PDF carta", () => {
     expect(await paginas(await generarPdf(venta({ esCotizacion: true, vigencia: "2026-12-30", pagos: [] }), "carta"))).toBe(1);
     expect(await paginas(await generarPdf(venta({ estado: "cancelada", motivo_cancelacion: "Prueba" }), "carta"))).toBe(1);
     expect(await paginas(await generarPdf(venta({ empresa: { ...EMPRESA_VACIA, remision_firma: false } }), "carta"))).toBe(1);
+  });
+
+  it("cada temporada se dibuja con y sin logotipo del encabezado", async () => {
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    for (const temporada of Object.keys(TEMPORADAS) as Temporada[]) {
+      for (const logo_principal of [png, null]) {
+        const v = venta({ temporada }, 30);
+        expect(await paginas(await generarPdf({ ...v, empresa: { ...v.empresa, logo_principal } }, "carta"))).toBeGreaterThanOrEqual(2);
+      }
+    }
   });
 
   it("muchas partidas pasan a una segunda hoja", async () => {

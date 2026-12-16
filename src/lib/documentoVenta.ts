@@ -5,7 +5,7 @@
  * forma de pago, notas y totales; condiciones en tres columnas, revisión y firma del cliente; marcas en el pie.
  */
 import { supabase } from "@/lib/supabase/client";
-import { decorarPagina, temporadaDe, type Temporada } from "@/lib/temporadas";
+import { decorarPagina, temporadaDe, type Caja, type Temporada } from "@/lib/temporadas";
 import { fmtCantidad, mxn, nombreConCaja } from "@/lib/unidades";
 import { fechaCorta, importeConLetra } from "@/lib/letras";
 import { nombrePropio, repartirColumnas, seccionesCondiciones, telefonoBonito, unidadBonita } from "@/lib/condiciones";
@@ -267,15 +267,15 @@ function textoRico(doc: Doc, partes: { t: string; b?: boolean }[], x: number, y:
   return cy;
 }
 
-/** Logotipo del encabezado dentro de un alto dado (los anchos, hasta 2.5 veces el alto). Devuelve el ancho usado. */
-function logoEncabezado(doc: Doc, src: string | null | undefined, x: number, y: number, alto: number): number {
-  if (!src) return 0;
+/** Logotipo del encabezado dentro de un alto dado (los anchos, hasta 2.5 veces el alto). Devuelve dónde quedó. */
+function logoEncabezado(doc: Doc, src: string | null | undefined, x: number, y: number, alto: number): Caja | null {
+  if (!src) return null;
   try {
     const prop = doc.getImageProperties(src);
     const k = Math.min(alto / prop.height, (alto * 2.5) / prop.width), w = prop.width * k, h = prop.height * k;
     doc.addImage(src, prop.fileType, x, y + (alto - h) / 2, w, h, undefined, "FAST");
-    return w;
-  } catch { return 0; }   // imagen inválida: se omite
+    return { x, y: y + (alto - h) / 2, w, h };
+  } catch { return null; }   // imagen inválida: se omite
 }
 
 /** Logotipos de marcas en el pie, centrados en [x0, x1]. */
@@ -328,7 +328,7 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
   fuente("normal", 9, MEDIO);
   der.forEach((l, i) => doc.text(l, D, 19.1 + i * 4, { align: "right" }));
   // izquierda: logotipo, nombre comercial, emisor y sucursal
-  const wLogo = logoEncabezado(doc, v.empresa.logo_principal, M, 9.7, 15.3);
+  const cajaLogo = logoEncabezado(doc, v.empresa.logo_principal, M, 9.7, 15.3), wLogo = cajaLogo?.w ?? 0;
   const xT = wLogo ? M + wLogo + 3.3 : M, anchoIzq = D - anchoDer - 6 - xT;
   let tam = 15;
   fuente("bold", tam, NEGRO);
@@ -544,7 +544,7 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
   const temporada = v.temporada !== undefined ? v.temporada : v.empresa.decoracion_temporada ? temporadaDe() : null;
   for (let i = 1; i <= paginas; i++) {
     doc.setPage(i);
-    if (temporada) decorarPagina(doc, temporada, W, H, v.estado !== "cancelada", H - 4.5);
+    if (temporada) decorarPagina(doc, temporada, { W, H, M, logo: i === 1 ? cajaLogo : null, saludo: v.estado !== "cancelada" });
     linea(M, PIE, D, PIE, CLARO, 0.3);
     fuente("normal", 8.5, MEDIO).text("Este documento no es un comprobante fiscal.", M, PIE + 5.5);
     doc.text(`Página ${i} de ${paginas}`, D, PIE + 5.5, { align: "right" });

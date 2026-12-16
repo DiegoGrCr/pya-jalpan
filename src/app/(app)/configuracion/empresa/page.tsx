@@ -232,7 +232,7 @@ export default function EmpresaDocumentos() {
         <div className="flex flex-col gap-2 mt-3 text-sm">
           <label><input type="checkbox" disabled={!admin} checked={e.decoracion_temporada}
             onChange={(ev) => setE((x) => ({ ...x, decoracion_temporada: ev.target.checked }))} /> Adornar remisiones y cotizaciones según la temporada
-            <span className="text-[var(--tenue)]"> (franja arriba de la hoja y un saludo en el pie; se activa sola en cada fecha)</span></label>
+            <span className="text-[var(--tenue)]"> (un adorno sobre el logotipo del encabezado —gorro navideño, corona de cempasúchil, sombrero de charro…—, una franja arriba y un saludo en el pie; se activa sola en cada fecha)</span></label>
           <ul className="text-xs text-[var(--tenue)] ml-5 list-disc">
             {(Object.entries(TEMPORADAS) as [Temporada, (typeof TEMPORADAS)[Temporada]][]).map(([k, t]) => (
               <li key={k}>{t.nombre}: del {t.desde.split("-").reverse().join("/")} al {t.hasta.split("-").reverse().join("/")}
