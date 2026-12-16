@@ -225,7 +225,7 @@ export default function EmpresaDocumentos() {
         <div className="flex flex-col gap-2 mt-3 text-sm">
           <label><input type="checkbox" disabled={!admin} checked={e.remision_firma} onChange={(ev) => setE((x) => ({ ...x, remision_firma: ev.target.checked }))} /> Imprimir «Antes de firmar, revise» y la línea de firma del cliente</label>
           <label><input type="checkbox" disabled={!admin} checked={e.remision_desglosa_iva} onChange={(ev) => setE((x) => ({ ...x, remision_desglosa_iva: ev.target.checked }))} /> Desglosar I.V.A. en la remisión
-            <span className="text-[var(--tenue)]"> (si no se marca, los precios se muestran con IVA incluido e “I.V.A. 0%”, como en las notas actuales)</span></label>
+            <span className="text-[var(--tenue)]"> (si no se marca, los precios se muestran con IVA incluido y en los totales dice “I.V.A. Incluido”)</span></label>
         </div>
 
         <div className="barra-seccion mt-6">Decoración de temporada</div>

@@ -198,7 +198,7 @@ export function resumenTexto(v: VentaDoc): string {
 // ---------------------------------------------------------------------------
 // Importes que se imprimen
 // ---------------------------------------------------------------------------
-/** Renglones y totales tal como se muestran. Sin desglose: precios con IVA y "I.V.A. 0 %" (como en las notas). */
+/** Renglones y totales tal como se muestran. Sin desglose: precios con IVA y el renglón «I.V.A. · Incluido». */
 export function importesImpresos(v: VentaDoc) {
   const desglosa = v.empresa.remision_desglosa_iva;
   const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -215,7 +215,8 @@ export function importesImpresos(v: VentaDoc) {
   const descuento = r2(subtotal + iva + ieps - total);
   const tasas = [...new Set(filas.map((f) => f.tasa))];
   return { filas, subtotal, descuento: Math.abs(descuento) < 0.005 ? 0 : descuento, iva, ieps, total,
-    etiquetaIva: `I.V.A. ${tasas.length === 1 ? `${Math.round(tasas[0] * 100)}%` : ""}`.trim() };
+    ivaIncluido: !desglosa,
+    etiquetaIva: desglosa && tasas.length === 1 ? `I.V.A. ${Math.round(tasas[0] * 100)}%` : "I.V.A." };
 }
 
 /** Genera el PDF. formato "carta" = hoja tamaño carta; "ticket80"/"ticket58" = rollo térmico. */
@@ -499,7 +500,7 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
   }
   const tot: [string, string][] = [["Subtotal", pesos(imp.subtotal)], ["Descuento", pesos(imp.descuento)]];
   if (imp.ieps) tot.push(["I.E.P.S.", pesos(imp.ieps)]);
-  tot.push([imp.etiquetaIva, pesos(imp.iva)]);
+  tot.push([imp.etiquetaIva, imp.ivaIncluido ? "Incluido" : pesos(imp.iva)]);
   let yt = y + 7.1;
   fuente("normal", 9, OSCURO);
   tot.forEach(([k, val], i) => { doc.text(k, xTot, yt + i * 3.9); doc.text(val, xVal, yt + i * 3.9, { align: "right" }); });
@@ -598,7 +599,7 @@ function pdfTicket(JsPDF: typeof import("jspdf").jsPDF, v: VentaDoc, ancho: 58 |
     fila("Subtotal", n2(imp.subtotal));
     if (imp.descuento) fila("Descuento", `-${n2(imp.descuento)}`);
     if (imp.ieps) fila("I.E.P.S.", n2(imp.ieps));
-    fila(imp.etiquetaIva, n2(imp.iva));
+    fila(imp.etiquetaIva, imp.ivaIncluido ? "Incluido" : n2(imp.iva));
     fila("TOTAL", n2(imp.total), true);
     for (const p of v.pagos) fila(FORMAS_PAGO[p.forma] ?? p.forma, n2(p.importe));
     if (v.esCotizacion && v.vigencia) centro(`Vigencia: ${fechaCorta(v.vigencia)}`);

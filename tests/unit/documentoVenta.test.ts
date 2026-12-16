@@ -32,12 +32,12 @@ describe("Documento de venta", () => {
     expect(t).toContain("2 CAJA Piso Demo 60x60");
   });
 
-  it("sin desglose: precios con IVA e IVA 0 %; con desglose: subtotal + IVA = total", () => {
+  it("sin desglose: precios con IVA e «I.V.A. Incluido»; con desglose: subtotal + IVA = total", () => {
     const a = importesImpresos(venta);
-    expect(a).toMatchObject({ subtotal: 720, descuento: 0, iva: 0, total: 720, etiquetaIva: "I.V.A. 0%" });
+    expect(a).toMatchObject({ subtotal: 720, descuento: 0, iva: 0, total: 720, etiquetaIva: "I.V.A.", ivaIncluido: true });
     const b = importesImpresos({ ...venta, empresa: { ...venta.empresa, remision_desglosa_iva: true } });
     expect(b.subtotal).toBeCloseTo(620.69, 2);
-    expect(b.etiquetaIva).toBe("I.V.A. 16%");
+    expect(b).toMatchObject({ etiquetaIva: "I.V.A. 16%", ivaIncluido: false });
     expect(b.subtotal + b.iva - b.descuento).toBeCloseTo(720, 2);
     const c = importesImpresos({ ...venta, total: "700.00" }); // descuento de 20 con IVA incluido
     expect(c.descuento).toBe(20);
