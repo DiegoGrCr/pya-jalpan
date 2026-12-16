@@ -21,6 +21,28 @@ describe("condiciones por secciones", () => {
       "Otra línea larga de condiciones de ejemplo que sigue.", "Cuarta."]);
   });
 
+  it("texto pegado de Word/PDF: viñetas «·», títulos con abreviatura y renglones cortados", () => {
+    const pegado = [
+      "Material ", "·Cerámicos varían en tono y calibre; revise que sus cajas de 1a. ", "coincidan antes de instalar. ",
+      "·Siga las instrucciones de instalación. ", "", " Precios e I.V.A. ", "·Precios ya incluyen I.V.A. ",
+      "·Al facturar, el I.V.A. se desglosa. ", "", "\u00a0", "Almacenaje ",
+      "·Tras 30 días se cobrarán $100.00 M.N. por semana de almacenaje ", "·Pasados 90 días, no nos hacemos ",
+      "responsables del material pendiente.",
+    ].join("\r\n");
+    expect(seccionesCondiciones(pegado)).toEqual([
+      { titulo: "Material", parrafos: ["Cerámicos varían en tono y calibre; revise que sus cajas de 1a. coincidan antes de instalar.",
+        "Siga las instrucciones de instalación."] },
+      { titulo: "Precios e I.V.A.", parrafos: ["Precios ya incluyen I.V.A.", "Al facturar, el I.V.A. se desglosa."] },
+      { titulo: "Almacenaje", parrafos: ["Tras 30 días se cobrarán $100.00 M.N. por semana de almacenaje",
+        "Pasados 90 días, no nos hacemos responsables del material pendiente."] },
+    ]);
+  });
+
+  it("párrafo sin viñeta cortado y «Recibí…» cortado no se pegan donde no van", () => {
+    const s = seccionesCondiciones("Entrega\nLa entrega se hace en planta\nbaja.\nOtra regla.\nRecibí material amparado por esta nota a mi\nentera satisfacción.");
+    expect(s).toEqual([{ titulo: "Entrega", parrafos: ["La entrega se hace en planta baja.", "Otra regla."] }]);
+  });
+
   it("reparte en columnas seguidas sin que una quede muy alta", () => {
     expect(repartirColumnas([30, 50, 20, 15], 3)).toEqual([[0], [1], [2, 3]]);
     expect(repartirColumnas([10, 10], 3)).toEqual([[0], [1]]);

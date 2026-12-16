@@ -1,30 +1,49 @@
 /**
  * Condiciones generales de la remisión por secciones, y utilidades de texto del formato carta.
  * Formato del texto (Configuración › Empresa): una línea corta sin punto final es un título; cada línea
- * siguiente es un párrafo; una línea vacía separa secciones. El texto anterior (un solo bloque con
- * párrafos que empiezan con «-») también se acomoda: cada «-» se vuelve un párrafo.
+ * siguiente es un párrafo; una línea vacía separa secciones. Las viñetas («·», «•», «-», «*») se quitan
+ * (en la hoja cada párrafo va separado) y un renglón cortado a la mitad (empieza en minúscula o el anterior
+ * no terminó) se une al párrafo anterior, para que se pueda pegar el texto tal cual de Word o de un PDF.
+ * El texto anterior (un solo bloque con párrafos que empiezan con «-») también se acomoda.
  */
 export interface Seccion { titulo: string | null; parrafos: string[] }
 
 /** La frase de conformidad va junto a la firma del cliente; no se repite en las condiciones. */
 const RECIBI = /^recib[ií]\s+(el\s+)?material\s+amparado/i;
 
-const esTitulo = (l: string) => l.length <= 45 && !/[.,;]$/.test(l) && !/^[-•]/.test(l);
+/** Viñeta al inicio del renglón */
+const VINETA = /^[-·•*–]\s*/;
+/** Viñetas dentro del mismo renglón (texto anterior: «… -Otra regla …») */
+const VINETA_DENTRO = /(?:^|\s)[-·•]\s*(?=[A-ZÁÉÍÓÚÑ¿])/;
+/** Termina en abreviatura con punto («Precios e I.V.A.», «M.N.»): no es punto final */
+const ABREVIATURA = /(?:^|[\s.])[A-Za-zÁÉÍÓÚÑ]\.$/;
+const esTitulo = (l: string) => l.length <= 45 && !VINETA.test(l) && !RECIBI.test(l) && (!/[.,;]$/.test(l) || ABREVIATURA.test(l));
 
 export function seccionesCondiciones(texto: string | null | undefined): Seccion[] {
   const out: Seccion[] = [];
   let actual: Seccion | null = null;
   for (const cruda of (texto ?? "").replace(/\r/g, "").split("\n")) {
-    const l = cruda.trim();
+    const l = cruda.replace(/[\u00a0\t]/g, " ").replace(/\s+/g, " ").trim();
     if (!l) { actual = null; continue; }
-    if (esTitulo(l)) { actual = { titulo: l.replace(/:\s*$/, ""), parrafos: [] }; out.push(actual); continue; }
+    const vineta = VINETA.test(l);
+    const ps = actual?.parrafos ?? [];
+    // renglón cortado a la mitad: sigue el párrafo anterior
+    if (ps.length && !vineta && (/^[a-záéíóúñü(]/.test(l) || !/[.!?:;)]$/.test(ps[ps.length - 1]))) {
+      ps[ps.length - 1] += ` ${l}`;
+      continue;
+    }
+    // después de un título viene al menos un párrafo (aunque el renglón sea corto, p. ej. cortado a la mitad)
+    const trasTitulo = !!actual?.titulo && !ps.length;
+    if (!trasTitulo && esTitulo(l)) { actual = { titulo: l.replace(/:\s*$/, ""), parrafos: [] }; out.push(actual); continue; }
     if (!actual) { actual = { titulo: null, parrafos: [] }; out.push(actual); }
-    // párrafos con viñeta «-» dentro de la misma línea (texto anterior)
-    for (const p of l.split(/(?:^|\s)-\s*(?=[A-ZÁÉÍÓÚÑ¿])/).map((x) => x.trim()).filter(Boolean)) {
-      if (!RECIBI.test(p)) actual.parrafos.push(p);
+    for (const p of l.split(VINETA_DENTRO)) {
+      const t = p.replace(VINETA, "").trim();
+      if (t) actual.parrafos.push(t);
     }
   }
-  return out.filter((s) => s.parrafos.length || s.titulo);
+  return out
+    .map((s) => ({ ...s, parrafos: s.parrafos.filter((p) => !RECIBI.test(p)) }))
+    .filter((s) => s.parrafos.length || s.titulo);
 }
 
 /**
