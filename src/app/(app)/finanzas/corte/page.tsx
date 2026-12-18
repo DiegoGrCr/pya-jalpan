@@ -142,6 +142,8 @@ export default function CorteCaja() {
   const [retiro, setRetiro] = useState<{ clave: string; tipo: TipoMov; importe: string; concepto: string; forma: string;
     referencia?: string; cliente?: string; recibiDe?: string; dadoA?: string } | null>(null);
   const nuevoMov = (tipo: TipoMov) => setRetiro({ clave: crypto.randomUUID(), tipo, importe: "", concepto: "", forma: "efectivo" });
+  /** Gasto del corte en curso que se está corrigiendo (0087) */
+  const [editandoGasto, setEditandoGasto] = useState<string | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
   // Devolución sin venta (0073): solo con el permiso devolucion_sin_venta (administrador y gerente)
   const [puedeDevolver, setPuedeDevolver] = useState(false);
@@ -402,7 +404,8 @@ export default function CorteCaja() {
                     <td className="pr-3">{x.concepto}{x.proveedor ? <span className="text-[var(--tenue)]"> · {x.proveedor}</span> : null}</td>
                     <td className="pr-3 whitespace-nowrap">{FORMAS_PAGO[x.forma] ?? x.forma}</td>
                     <td className="pr-3 text-[var(--tenue)]">{x.usuario ?? ""}</td><td className="pr-3 text-right">{$(x.importe)}</td>
-                    <td className="text-right"><button className="underline text-xs text-[var(--peligro)]" onClick={() => cancelarRetiro(x)}>Cancelar</button></td>
+                    <td className="text-right whitespace-nowrap"><button className="underline text-xs mr-2" onClick={() => setEditandoGasto(x.id)}>Editar</button>
+                      <button className="underline text-xs text-[var(--peligro)]" onClick={() => cancelarRetiro(x)}>Cancelar</button></td>
                   </tr>
                 ))}
               </tbody></table>
@@ -521,6 +524,10 @@ export default function CorteCaja() {
         </table>
       </section>
 
+      {editandoGasto && (
+        <GastoDialogo sucursales={sucursales} sucursal={sucursal} fijarSucursal editarId={editandoGasto} onCerrar={() => setEditandoGasto(null)}
+          onGuardado={async () => { setMsg({ tipo: "ok", texto: "Gasto corregido." }); setEditandoGasto(null); await cargar(); }} />
+      )}
       {retiro?.tipo === "gasto" && (
         <GastoDialogo sucursales={sucursales} sucursal={sucursal} fijarSucursal onCerrar={() => setRetiro(null)}
           onGuardado={async () => { setMsg({ tipo: "ok", texto: "Gasto registrado." }); setRetiro(null); await cargar(); }} />

@@ -3,6 +3,8 @@
  * Ventas › Lista de ventas. Acomodo como en las notas: filtros arriba y tabla con
  * # · Tipo · Fecha · Cliente · Sucursal · Almacén · Vencimiento · Subtotal · Impuestos · Total · Pendiente · Estatus · Detalle.
  * Muestra solo las sucursales del usuario (RLS).
+ * Las casillas sirven para agendar un envío con varias notas o para cerrar varias ventas de una vez (0087), p. ej. las
+ * de una semana: se eligen una por una, todas las de la página o todas las abiertas con los filtros puestos.
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -21,6 +23,11 @@ interface Fila {
   cerrada?: boolean;
 }
 interface Sucursal { id: string; codigo: string; nombre: string }
+/** Lo que se necesita de una venta marcada (puede estar en otra página) */
+interface Marca { cerrada: boolean; saldo: number; porEntregar: boolean }
+const porEntregar = (f: Pick<Fila, "estado" | "venta_partidas">) =>
+  f.estado !== "cancelada" && f.venta_partidas.some((p) => Number(p.cantidad_entregada) < Number(p.cantidad));
+const MIGRACION_CERRAR = "Falta ejecutar la migración 20261218000087_editar_gasto_cerrar_ventas.sql en Supabase.";
 
 const POR_PAGINA = 50;
 const hoyMx = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }); // AAAA-MM-DD
@@ -41,7 +48,9 @@ export default function ListaVentas() {
   const [pagina, setPagina] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
-  const [marcadas, setMarcadas] = useState<Set<string>>(new Set());   // para agendar un envío con varias notas
+  const [marcadas, setMarcadas] = useState<Map<string, Marca>>(new Map());   // para agendar un envío o cerrar varias
+  const [ok, setOk] = useState<string | null>(null);
+  const [cerrando, setCerrando] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -50,13 +59,11 @@ export default function ListaVentas() {
     })();
   }, []);
 
-  const cargar = useCallback(async () => {
-    setCargando(true); setMsg(null);
-    try {
+  /** Aplica los filtros de la pantalla a una consulta de ventas. Se regresa dentro de un objeto: una función async que
+   *  regresa la consulta tal cual la ejecutaría (es «thenable») y ya no se le podrían agregar filtros. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const filtrar = useCallback(async (q: any) => {
       const sb = supabase();
-      let q = sb.from("ventas")
-        .select("id, serie, folio, fecha, tipo, estado, subtotal, descuento, iva, ieps, total, saldo, vencimiento, vendedor_id, cerrada, sucursales(codigo, nombre), almacenes(nombre), clientes(nombre, razon_social), venta_partidas(cantidad, cantidad_entregada)", { count: "exact" })
-        .order("fecha", { ascending: false }).range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
       // Fechas en hora del centro de México
       if (desde) q = q.gte("fecha", `${desde}T00:00:00-06:00`);
       if (hasta) q = q.lte("fecha", `${hasta}T23:59:59.999-06:00`);
@@ -80,6 +87,15 @@ export default function ListaVentas() {
           q = q.in("cliente_id", ((cl ?? []) as { id: string }[]).map((c) => c.id).concat("00000000-0000-0000-0000-000000000000"));
         }
       }
+      return { q };
+  }, [texto, desde, hasta, sucursal, estatus, tipo]);
+
+  const cargar = useCallback(async () => {
+    setCargando(true); setMsg(null);
+    try {
+      const { q } = await filtrar(supabase().from("ventas")
+        .select("id, serie, folio, fecha, tipo, estado, subtotal, descuento, iva, ieps, total, saldo, vencimiento, vendedor_id, cerrada, sucursales(codigo, nombre), almacenes(nombre), clientes(nombre, razon_social), venta_partidas(cantidad, cantidad_entregada)", { count: "exact" })
+        .order("fecha", { ascending: false }).range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1));
       const { data, error, count } = await q;
       if (error) {
         if (/cerrada/.test(error.message)) throw new Error("Falta ejecutar la migración 20261118000027_ventas_editables.sql en Supabase.");
@@ -87,13 +103,55 @@ export default function ListaVentas() {
       }
       let f = (data ?? []) as unknown as Fila[];
       // Entrega pendiente se calcula con los renglones (filtro sobre la página cargada)
-      if (estatus === "pendiente_entrega") f = f.filter((x) => x.estado === "confirmada" && x.venta_partidas.some((p) => Number(p.cantidad_entregada) < Number(p.cantidad)));
+      if (estatus === "pendiente_entrega") f = f.filter(porEntregar);
       setFilas(f);
       setTotal(count ?? 0);
       setVendedores(await nombresUsuarios(f.map((x) => x.vendedor_id ?? "")));
     } catch (e) { setMsg(mensajeError(e)); }
     finally { setCargando(false); }
-  }, [texto, desde, hasta, sucursal, estatus, tipo, pagina]);
+  }, [filtrar, estatus, pagina]);
+
+
+  const marca = (f: Fila): Marca => ({ cerrada: !!f.cerrada, saldo: Number(f.saldo), porEntregar: porEntregar(f) });
+  const marcar = (f: Fila, si: boolean) => setMarcadas((m) => { const n = new Map(m); if (si) n.set(f.id, marca(f)); else n.delete(f.id); return n; });
+  const elegibles = filas.filter((f) => f.estado !== "cancelada");
+  const todasPagina = elegibles.length > 0 && elegibles.every((f) => marcadas.has(f.id));
+  const porCerrar = [...marcadas.values()].filter((x) => !x.cerrada).length;
+
+  /** Marca todas las ventas abiertas (no cerradas ni canceladas) que cumplen los filtros, en todas las páginas */
+  const elegirAbiertas = async () => {
+    setMsg(null); setOk(null);
+    try {
+      const { q } = await filtrar(supabase().from("ventas").select("id, estado, saldo, cerrada, venta_partidas(cantidad, cantidad_entregada)")
+        .order("fecha", { ascending: false }).limit(2000));
+      const { data, error } = await q.eq("estado", "confirmada").eq("cerrada", false);
+      if (error) throw error;
+      let f = (data ?? []) as unknown as Fila[];
+      if (estatus === "pendiente_entrega") f = f.filter(porEntregar);
+      setMarcadas((m) => { const n = new Map(m); for (const x of f) n.set(x.id, marca(x)); return n; });
+      setOk(f.length ? `Se eligieron ${f.length} venta${f.length === 1 ? "" : "s"} abierta${f.length === 1 ? "" : "s"} con estos filtros.` : "No hay ventas abiertas con estos filtros.");
+    } catch (e) { setMsg(mensajeError(e)); }
+  };
+
+  const cerrarElegidas = async () => {
+    const abiertas = [...marcadas.entries()].filter(([, x]) => !x.cerrada);
+    const conSaldo = abiertas.filter(([, x]) => x.saldo > 0).length, sinEntregar = abiertas.filter(([, x]) => x.porEntregar).length;
+    if (!window.confirm([`¿Cerrar ${abiertas.length} venta${abiertas.length === 1 ? "" : "s"}?`, "Ya no se podrán editar (solo cancelar). Siguen pudiendo recibir pagos, entregas y devoluciones.",
+      conSaldo ? `${conSaldo} todavía tiene${conSaldo === 1 ? "" : "n"} saldo pendiente.` : "", sinEntregar ? `${sinEntregar} tiene${sinEntregar === 1 ? "" : "n"} material por entregar.` : ""].filter(Boolean).join("\n\n"))) return;
+    setCerrando(true); setMsg(null); setOk(null);
+    try {
+      const ids = abiertas.map(([id]) => id), t = { cerradas: 0, ya_cerradas: 0, canceladas: 0, sin_permiso: 0 };
+      for (let i = 0; i < ids.length; i += 500) {
+        const { data, error } = await supabase().rpc("cerrar_ventas", { p: { venta_ids: ids.slice(i, i + 500) } });
+        if (error) throw /cerrar_ventas/.test(error.message) ? new Error(MIGRACION_CERRAR) : error;
+        for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += Number((data as typeof t)[k] ?? 0);
+      }
+      setOk([`Se cerraron ${t.cerradas} venta${t.cerradas === 1 ? "" : "s"}.`, t.ya_cerradas ? `${t.ya_cerradas} ya estaban cerradas.` : "",
+        t.canceladas ? `${t.canceladas} estaban canceladas.` : "", t.sin_permiso ? `${t.sin_permiso} son de sucursales que no tienes asignadas y no se cerraron.` : ""].filter(Boolean).join(" "));
+      setMarcadas(new Map());
+      await cargar();
+    } catch (e) { setMsg(mensajeError(e)); } finally { setCerrando(false); }
+  };
 
   useEffect(() => { const h = setTimeout(cargar, 250); return () => clearTimeout(h); }, [cargar]);
   useEffect(() => { setPagina(0); }, [texto, desde, hasta, sucursal, estatus, tipo]);
@@ -105,12 +163,17 @@ export default function ListaVentas() {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-xl font-semibold">Ventas</h1>
         <div className="flex gap-2 items-center">
-          {marcadas.size > 0 && <Link href={`/agenda?nuevo=1&ventas=${[...marcadas].join(",")}`} className="px-3 py-2 rounded border border-[var(--acento)] text-[var(--acento)] text-sm">
-            Agendar envío con {marcadas.size} nota{marcadas.size === 1 ? "" : "s"}</Link>}
+          {marcadas.size > 0 && <>
+            <button className="text-sm underline" onClick={() => setMarcadas(new Map())}>Quitar selección ({marcadas.size})</button>
+            {porCerrar > 0 && <button className="px-3 py-2 rounded border border-[var(--acento)] text-[var(--acento)] text-sm disabled:opacity-50" disabled={cerrando} onClick={cerrarElegidas}>
+              {cerrando ? "Cerrando…" : `Cerrar ${porCerrar} venta${porCerrar === 1 ? "" : "s"}`}</button>}
+            <Link href={`/agenda?nuevo=1&ventas=${[...marcadas.keys()].join(",")}`} className="px-3 py-2 rounded border border-[var(--acento)] text-[var(--acento)] text-sm">
+              Agendar envío con {marcadas.size} nota{marcadas.size === 1 ? "" : "s"}</Link></>}
           <Link href="/ventas/capturar" className="btn-primario">+ Capturar venta</Link>
         </div>
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
+      {ok && <div role="status" className="rounded px-4 py-2 bg-emerald-100 text-emerald-900">{ok}</div>}
 
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end text-sm">
         <label className="lg:col-span-2">Buscar
@@ -143,7 +206,8 @@ export default function ListaVentas() {
         <table className="w-full text-sm min-w-[1100px]">
           <thead style={{ color: "var(--acento)" }}>
             <tr className="text-left border-b border-[var(--borde)]">
-              <th className="pl-2 w-6"><span className="sr-only">Elegir para agendar</span></th><th className="p-2 font-normal">#</th><th className="pr-3 font-normal">Tipo</th><th className="pr-3 font-normal">Fecha</th>
+              <th className="pl-2 w-6"><input type="checkbox" title="Elegir todas las de esta página" aria-label="Elegir todas las ventas de esta página" checked={todasPagina}
+                disabled={!elegibles.length} onChange={(e) => { for (const f of elegibles) marcar(f, e.target.checked); }} /></th><th className="p-2 font-normal">#</th><th className="pr-3 font-normal">Tipo</th><th className="pr-3 font-normal">Fecha</th>
               <th className="pr-3 font-normal">Cliente</th><th className="pr-3 font-normal">Sucursal</th><th className="pr-3 font-normal">Almacén</th>
               <th className="pr-3 font-normal">Capturó</th><th className="pr-3 font-normal">Vencimiento</th>
               <th className="pr-3 font-normal text-right">Subtotal</th><th className="pr-3 font-normal text-right">Impuestos</th>
@@ -155,11 +219,11 @@ export default function ListaVentas() {
             {cargando && !filas.length && <EsqueletoFilas columnas={15} />}
             {filas.map((f, i) => {
               const cancelada = f.estado === "cancelada";
-              const sinEntregar = !cancelada && f.venta_partidas.some((p) => Number(p.cantidad_entregada) < Number(p.cantidad));
+              const sinEntregar = porEntregar(f);
               return (
                 <tr key={f.id} className="border-b border-[var(--borde)]" style={{ background: i % 2 ? "transparent" : "#f7f9fb", opacity: cancelada ? 0.6 : 1 }}>
-                  <td className="pl-2">{!cancelada && <input type="checkbox" title="Elegir para agendar un envío" aria-label={`Elegir ${f.serie} ${f.folio}`} checked={marcadas.has(f.id)}
-                    onChange={(e) => setMarcadas((m) => { const n = new Set(m); if (e.target.checked) n.add(f.id); else n.delete(f.id); return n; })} />}</td>
+                  <td className="pl-2">{!cancelada && <input type="checkbox" title="Elegir (para cerrar o agendar un envío)" aria-label={`Elegir ${f.serie} ${f.folio}`} checked={marcadas.has(f.id)}
+                    onChange={(e) => marcar(f, e.target.checked)} />}</td>
                   <td className="p-2 whitespace-nowrap"><Link className="underline" href={`/ventas/${f.id}`}>{f.serie} {f.folio}</Link></td>
                   <td className="pr-3">Remisión</td>
                   <td className="pr-3 whitespace-nowrap">{fechaCorta(f.fecha)}</td>
@@ -190,6 +254,8 @@ export default function ListaVentas() {
         <span className="text-[var(--tenue)]">
           {cargando ? "Cargando…" : `${total} venta${total === 1 ? "" : "s"}`}
           {!cargando && filas.length > 0 && <> · En esta página (sin canceladas): total ${fmtImporte(suma("total"))}, pendiente ${fmtImporte(suma("saldo"))}</>}
+          {!cargando && total > 0 && estatus !== "cerrada" && estatus !== "cancelada" && <> · <button className="underline text-[var(--acento)]" onClick={elegirAbiertas}>
+            Elegir todas las abiertas con estos filtros</button></>}
         </span>
         {total > POR_PAGINA && (
           <div className="flex gap-3 items-center">
