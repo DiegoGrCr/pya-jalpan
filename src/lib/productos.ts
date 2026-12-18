@@ -61,22 +61,38 @@ const num = (v: string | number | null | undefined): Decimal | null => {
 };
 
 /**
- * Precios de piso desde el precio por m² (sin IVA), sin redondear, igual que en la base de datos:
- * caja = m² por caja × precio m²; pieza = área de la pieza (m² por caja ÷ piezas) × precio m².
+ * Precios de piso desde el precio por m² (sin IVA), sin redondear, igual que en la base de datos (0084):
+ * caja = m² por caja × precio m²; pieza = área real de la pieza (ancho × alto del formato) × precio m²;
+ * si el formato no trae medida, área = m² por caja ÷ piezas.
  */
-export function preciosPiso(m2PorCaja: string, piezasPorCaja: string, precioM2: string) {
+export function preciosPiso(m2PorCaja: string, piezasPorCaja: string, precioM2: string, formato = "") {
   const m2 = num(m2PorCaja), pz = num(piezasPorCaja), pm2 = num(precioM2);
   if (!m2 || !pz || !pm2 || pz.lte(0)) return null;
-  const m2PorPieza = m2.div(pz);
+  const real = areaFormato(formato);
+  const deCaja = m2.div(pz);
+  const m2PorPieza = real && real.gt(0) ? real : deCaja;
   // Sin redondear a centavos: la BD guarda hasta 6 decimales
-  return { caja: m2.times(pm2).toDecimalPlaces(6), pieza: m2PorPieza.times(pm2).toDecimalPlaces(6), m2PorPieza };
+  return { caja: m2.times(pm2).toDecimalPlaces(6), pieza: m2PorPieza.times(pm2).toDecimalPlaces(6), m2PorPieza, deFormato: m2PorPieza === real, deCaja };
 }
 
-/** Área nominal de la pieza según el formato en cm ('60x60' -> 0.36 m²); null si no se puede leer. */
+/** Área de la pieza según el formato en cm ('60x60' -> 0.36 m², '60.5x60.5' -> 0.366025 m²); null si no se puede leer. */
 export function areaFormato(formato: string): Decimal | null {
   const m = /^\s*(\d+(?:[.,]\d+)?)\s*[xX×*]\s*(\d+(?:[.,]\d+)?)/.exec(formato ?? "");
   if (!m) return null;
   return new Decimal(m[1].replace(",", ".")).times(m[2].replace(",", ".")).div(10000);
+}
+
+/** Medida para el SKU (igual que formato_sku en la BD): cada lado redondeado y, si queda a 1 de un múltiplo de 5, al múltiplo. */
+export function formatoSku(formato: string): string {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)/.exec(formato ?? "");
+  if (!m) return (formato ?? "").replace(/[^0-9]/g, "").slice(0, 8);
+  const lado = (t: string) => {
+    const v = Number(t);
+    if (Number.isInteger(v)) return String(v);
+    const r = Math.round(v), m5 = 5 * Math.round(r / 5);   // .5 hacia arriba, como round() de Postgres para positivos
+    return String(Math.abs(r - m5) <= 1 ? m5 : r);
+  };
+  return (lado(m[1]) + lado(m[2])).slice(0, 8);
 }
 
 /** Vista previa del SKU (la base de datos asigna el consecutivo real). */
@@ -84,7 +100,7 @@ export function prefijoSku(marca: string, categoria: string, formato: string): s
   const pre = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3);
   const m = /^(sin marca|n\/a|-)$/i.test(marca.trim()) ? "" : pre(marca);
   const base = m || pre(categoria) || "GEN";
-  const f = formato.replace(/[^0-9]/g, "").slice(0, 8);
+  const f = formatoSku(formato);
   return `${base}${f ? `-${f}` : ""}-###`;
 }
 
@@ -141,6 +157,7 @@ export const COLUMNAS = [
   { clave: "kg_sueltos", titulo: "KG SUELTOS", ancho: 10, ayuda: "Con KG X ENVASE: kilos de un envase abierto (existencia inicial)." },
   { clave: "codigo_barras", titulo: "CÓDIGO DE BARRAS", ancho: 16, ayuda: "Opcional." },
   { clave: "comentarios", titulo: "COMENTARIOS", ancho: 24, ayuda: "Opcional." },
+  { clave: "imagen", titulo: "IMAGEN", ancho: 30, ayuda: "Opcional. Enlace (https://…) de la foto; al importar se copia al sistema. Una fila con solo SKU e IMAGEN únicamente le pone la foto a ese producto (si aún no tiene)." },
 ] as const;
 type Clave = (typeof COLUMNAS)[number]["clave"];
 
@@ -159,7 +176,14 @@ const ALIAS: Record<string, Clave> = {
   PRECIOKG: "precio_kg", PRECIOKILO: "precio_kg", PRECIOPORKILO: "precio_kg", PRECIOXKG: "precio_kg",
   KGSUELTOS: "kg_sueltos", KILOSSUELTOS: "kg_sueltos",
   COMENTARIOS: "comentarios", NOTAS: "comentarios", OBSERVACIONES: "comentarios",
+  IMAGEN: "imagen", FOTO: "imagen", IMAGENURL: "imagen", URLIMAGEN: "imagen", URLFOTO: "imagen", LIGAIMAGEN: "imagen",
 };
+
+/** Datos de producto (sin ellos, una fila con SKU e IMAGEN solo le pone la foto al producto que ya existe) */
+const DATOS_PRODUCTO = ["nombre", "piezas_por_caja", "m2_por_caja", "cajas", "piezas_sueltas", "unidad", "cantidad", "precio",
+  "codigo_barras", "kg_por_bulto", "precio_kg", "kg_sueltos", "comentarios", "formato"] as const;
+/** Enlace de imagen válido para copiar la foto */
+export const esEnlaceImagen = (t: string) => /^https?:\/\/\S+$/i.test(t.trim());
 const normal = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/²/g, "2").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 /** Genera la plantilla .xlsx con ejemplos ficticios e instrucciones. */
@@ -194,6 +218,7 @@ export async function generarPlantilla(): Promise<Blob> {
     ["SKU", "Si lo dejas vacío se genera solo: prefijo de la marca + formato + consecutivo (ej. MAR-6060-001)."],
     ["Existencia", "Solo se carga para productos nuevos, en el almacén que elijas al importar. Si vuelves a importar, se actualizan datos y precios, no la existencia."],
     ["Pestañas", "Puedes subir el archivo descargado de tu hoja de Google (Archivo › Descargar › Excel). Se lee cada pestaña; el nombre de la pestaña se puede usar como marca o categoría."],
+    ["Imagen", "Opcional: enlace (https://…) de la foto. Al importar, la foto se descarga y se guarda en el sistema; si el producto ya tiene foto, no se cambia. Una fila con solo SKU e IMAGEN únicamente le pone la foto a ese producto."],
     ["Ejemplos", "Las filas de la hoja Productos son ejemplos ficticios: bórralas antes de importar."],
   ].forEach((r) => { const row = ins.addRow(r); row.alignment = { wrapText: true, vertical: "top" }; row.getCell(1).font = { bold: true }; });
   const buf = await wb.xlsx.writeBuffer();
@@ -252,6 +277,9 @@ export async function leerExcel(archivo: File): Promise<HojaImport[]> {
 
 function armarFila(fila: number, d: Record<string, string>): FilaImport {
   const errores: string[] = [], avisos: string[] = [];
+  if (d.imagen && !esEnlaceImagen(d.imagen)) errores.push("IMAGEN debe ser un enlace que empiece con http:// o https://");
+  // Solo SKU e IMAGEN: únicamente se le pone la foto al producto que ya existe (no se tocan sus datos)
+  if (d.sku && d.imagen && !DATOS_PRODUCTO.some((k) => d[k])) return { fila, datos: { fila, sku: d.sku, imagen: d.imagen.trim(), soloImagen: true }, errores, avisos };
   const n = (k: string) => { const x = num(d[k]); if (d[k] && !x) errores.push(`${k.replace(/_/g, " ")} no es un número`); return x; };
   const piezas = n("piezas_por_caja"), m2 = n("m2_por_caja"), precio = n("precio");
   const cajas = n("cajas"), sueltas = n("piezas_sueltas"), cantidad = n("cantidad");
@@ -262,6 +290,7 @@ function armarFila(fila: number, d: Record<string, string>): FilaImport {
   const datos: Record<string, unknown> = {
     fila, nombre: d.nombre || "", sku: d.sku || null, marca: d.marca || null, categoria: d.categoria || null,
     formato: d.formato || null, codigo_barras: d.codigo_barras || null, comentarios: d.comentarios || null,
+    imagen: d.imagen?.trim() || null,
   };
   if (esPiso) {
     if (!piezas!.isInteger() || piezas!.lte(0)) errores.push("piezas x caja debe ser entero");

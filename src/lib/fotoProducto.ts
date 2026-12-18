@@ -56,3 +56,15 @@ export async function quitarFotoProducto(productoId: string, anterior: string | 
   const vieja = rutaDe(anterior);
   if (vieja) await sb.storage.from(BUCKET).remove([vieja]);
 }
+
+/** Descarga la foto de un enlace (p. ej. de otro catálogo), la reduce y la guarda como foto del producto. */
+export async function copiarFotoDeEnlace(productoId: string, enlace: string): Promise<string> {
+  let r: Response;
+  try { r = await fetch(enlace, { cache: "no-store" }); }
+  catch { throw new Error("no se pudo descargar (el sitio no lo permite o no hay conexión)"); }
+  if (!r.ok) throw new Error(`no se pudo descargar (error ${r.status})`);
+  const blob = await r.blob();
+  if (!blob.type.startsWith("image/")) throw new Error("el enlace no es una imagen");
+  const foto = await comprimirFoto(new File([blob], "foto", { type: blob.type }));
+  return subirFotoProducto(productoId, foto, null);
+}

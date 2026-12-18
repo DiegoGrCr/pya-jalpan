@@ -59,7 +59,7 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
   }, []);
 
   const set = <K extends keyof Datos>(k: K, v: Datos[K]) => setF((x) => ({ ...x, [k]: v }));
-  const calc = preciosPiso(f.m2_por_caja, f.piezas_por_caja, f.precio_m2);
+  const calc = preciosPiso(f.m2_por_caja, f.piezas_por_caja, f.precio_m2, f.formato);
   // Bulto que también se vende por kilo (0071)
   const [kilo, setKilo] = useState(() => f.presentacion === "unidad" && esEnvaseKilo(f.unidad) && f.kg_por_bulto !== "");
   const conKilo = kilo && f.presentacion === "unidad" && esEnvaseKilo(f.unidad);
@@ -229,7 +229,7 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
                 {calc && !manualCaja ? (
                   <div className="mt-1">
                     Caja: <b>{mxnPrecio(calc.caja)}</b> · Pieza: <b>{mxnPrecio(calc.pieza)}</b>
-                    <div className="text-xs text-[var(--tenue)]">Área por pieza: {calc.m2PorPieza.toDecimalPlaces(4).toString()} m² (m² por caja ÷ piezas)</div>
+                    <div className="text-xs text-[var(--tenue)]">Área por pieza: {calc.m2PorPieza.toDecimalPlaces(4).toString()} m² {calc.deFormato ? `(medida ${f.formato.trim()})` : "(m² por caja ÷ piezas: escribe la medida en el formato, p. ej. 60.5x60.5)"}</div>
                   </div>
                 ) : !manualCaja && <div className="mt-1 text-[var(--tenue)]">Se calculan al llenar caja y precio por m².</div>}
                 <label className="text-xs block mt-1"><input type="checkbox" checked={manualCaja} onChange={(e) => setManualCaja(e.target.checked)} /> Escribir precio de caja y pieza a mano</label>
@@ -240,10 +240,10 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
               // Aviso si el área por pieza no cuadra con el formato (p. ej. 60x60 = 0.36 m²): suele ser un error de captura
               const nominal = areaFormato(f.formato);
               if (!calc || !nominal || nominal.isZero()) return null;
-              const dif = calc.m2PorPieza.minus(nominal).abs().div(nominal);
+              const dif = calc.deCaja.minus(nominal).abs().div(nominal);
               return dif.gt(0.1) ? (
                 <p className="text-xs text-amber-800 bg-amber-50 rounded px-2 py-1">
-                  Revisa: con {f.m2_por_caja} m² y {f.piezas_por_caja} piezas, cada pieza mide {calc.m2PorPieza.toDecimalPlaces(4).toString()} m²,
+                  Revisa: con {f.m2_por_caja} m² y {f.piezas_por_caja} piezas, cada pieza mide {calc.deCaja.toDecimalPlaces(4).toString()} m²,
                   pero el formato {f.formato} da {nominal.toDecimalPlaces(4).toString()} m² ({nominal.times(f.piezas_por_caja || 0).toDecimalPlaces(4).toString()} m² por caja).
                 </p>
               ) : null;

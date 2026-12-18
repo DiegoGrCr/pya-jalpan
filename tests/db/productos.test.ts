@@ -34,10 +34,14 @@ describe("guardar_producto", () => {
     expect(p).toEqual({ marca_id: null, unidad_base: "BULTO", clave_sat_unidad: "XBG" });
   });
   it("precios de piso sin redondear a centavos (pieza = área × precio m²)", async () => {
-    const r = await rpc(s.admin, "guardar_producto", piso({ nombre: "Piso Decimales", piezas_por_caja: 7, m2_por_caja: 1.5, precio_m2: 116.69 }));
-    const u = await q(`select u.nombre, pr.precio::text from unidades_venta u join precios pr on pr.unidad_venta_id = u.id
-                        where u.producto_id = $1 order by u.orden`, [r.producto_id]);
-    expect(u).toEqual([{ nombre: "CAJA", precio: "175.035000" }, { nombre: "PIEZA", precio: "25.005000" }, { nombre: "M2", precio: "116.690000" }]);
+    // Sin medida en el formato: área de la pieza = m² por caja ÷ piezas
+    const r = await rpc(s.admin, "guardar_producto", piso({ nombre: "Piso Decimales", formato: "", piezas_por_caja: 7, m2_por_caja: 1.5, precio_m2: 116.69 }));
+    const precios = (id: string) => q(`select u.nombre, pr.precio::text from unidades_venta u join precios pr on pr.unidad_venta_id = u.id
+                        where u.producto_id = $1 order by u.orden`, [id]);
+    expect(await precios(r.producto_id)).toEqual([{ nombre: "CAJA", precio: "175.035000" }, { nombre: "PIEZA", precio: "25.005000" }, { nombre: "M2", precio: "116.690000" }]);
+    // 0084: con medida, la pieza es su área real (37.5 × 57.1 cm = 0.214125 m²) × precio m²
+    const r2 = await rpc(s.admin, "guardar_producto", piso({ nombre: "Piso Decimales Medida", formato: "37.5x57.1", piezas_por_caja: 7, m2_por_caja: 1.5, precio_m2: 116.69 }));
+    expect(await precios(r2.producto_id)).toEqual([{ nombre: "CAJA", precio: "175.035000" }, { nombre: "PIEZA", precio: "24.986246" }, { nombre: "M2", precio: "116.690000" }]);
   });
 
   it("edita precios y piezas; sin uso se puede cambiar la presentación (0071)", async () => {

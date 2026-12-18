@@ -66,6 +66,34 @@ describe("Plantilla de productos", () => {
     expect(filas[0].datos).toMatchObject({ nombre: "", sku: "EJ-6060-001", presentacion: "piso" });
   });
 
+  it("columna IMAGEN: enlace de la foto, filas de solo foto y enlaces inválidos", async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Pisos");
+    ws.addRow(["MARCA", "FORMATO", "SKU", "DESCRIPCIÓN", "PIEZAS X CAJA", "M² X CAJA", "PRECIO", "IMAGEN"]);
+    ws.addRow(["Marca Ejemplo", "60x60", "", "Piso Con Foto", 4, 1.44, 300, "https://ejemplo.test/foto.jpg"]);
+    ws.addRow(["Marca Ejemplo", "60x60", "", "Piso Sin Foto", 4, 1.44, 300, ""]);
+    ws.addRow(["", "", "", "Foto Mala", 4, 1.44, 300, "foto.jpg"]);
+    const img = wb.addWorksheet("Imágenes");
+    img.addRow(["SKU", "IMAGEN"]);
+    img.addRow(["ej-6060-001", " https://ejemplo.test/otra.png "]);
+    img.addRow(["EJ-6060-002", ""]);
+    const [pisos, fotos] = await leerExcel(await archivo(await wb.xlsx.writeBuffer() as ArrayBuffer));
+    expect(pisos.filas[0]).toMatchObject({ errores: [], datos: { presentacion: "piso", imagen: "https://ejemplo.test/foto.jpg" } });
+    expect(pisos.filas[0].datos.soloImagen).toBeUndefined();
+    expect(pisos.filas[1].datos.imagen).toBeNull();
+    expect(pisos.filas[2].errores.join()).toMatch(/IMAGEN debe ser un enlace/);
+    // Solo SKU e IMAGEN: únicamente la foto (sin nombre, precio ni avisos)
+    expect(fotos.filas[0]).toEqual({ fila: 2, errores: [], avisos: [], datos: { fila: 2, sku: "ej-6060-001", imagen: "https://ejemplo.test/otra.png", soloImagen: true } });
+    // SKU sin imagen es una fila normal (actualiza el producto)
+    expect(fotos.filas[1].datos.soloImagen).toBeUndefined();
+  });
+
+  it("la plantilla trae la columna IMAGEN", async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await (await generarPlantilla()).arrayBuffer());
+    expect((wb.getWorksheet("Productos")!.getRow(1).values as string[]).includes("IMAGEN")).toBe(true);
+  });
+
   it("precios de piso desde m² y vista previa de SKU", () => {
     const p = preciosPiso("0.99", "11", "250")!;
     expect(p.caja.toString()).toBe("247.5");
@@ -82,6 +110,26 @@ describe("Plantilla de productos", () => {
     expect(areaFormato("60x60")!.toString()).toBe("0.36");
     expect(areaFormato("18 X 50 cm")!.toString()).toBe("0.09");
     expect(areaFormato("Mosaico")).toBeNull();
+  });
+
+  it("con medida en el formato, la pieza se calcula con su área real (0084)", () => {
+    // 60.5x60.5 = 0.366025 m² a $484.20: pieza 177.229305; la caja sigue siendo m² por caja × precio
+    const p = preciosPiso("1.83", "5", "484.2", "60.5x60.5")!;
+    expect(p.pieza.toString()).toBe("177.229305");
+    expect(p.caja.toString()).toBe("886.086");
+    expect(p.deFormato).toBe(true);
+    expect(p.deCaja.toString()).toBe("0.366");
+    // Sin medida: como antes
+    expect(preciosPiso("1.5", "7", "116.69", "Mosaico")!.deFormato).toBe(false);
+  });
+
+  it("el SKU usa la medida redondeada", () => {
+    expect(prefijoSku("Vitromex", "Pisos", "20.1x30.2")).toBe("VIT-2030-###");
+    expect(prefijoSku("Daltile", "Pisos", "60.5x60.5")).toBe("DAL-6060-###");
+    expect(prefijoSku("Daltile", "Pisos", "119.4x59.6")).toBe("DAL-12060-###");
+    expect(prefijoSku("Daltile", "Pisos", "18x60.6")).toBe("DAL-1860-###");
+    expect(prefijoSku("Cesantoni", "Pisos", "17.8x17.8")).toBe("CES-1818-###");
+    expect(prefijoSku("Daltile", "Pisos", "60x120")).toBe("DAL-60120-###");
   });
 });
 
