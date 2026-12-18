@@ -7,6 +7,7 @@
  */
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { elegirSucursal, sucursalPredeterminada } from "@/lib/usuarios";
 import { FORMAS_PAGO, cargarEmpresa, fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
 import { $, AVISO_SIN_VENTAS, CONCEPTO_RETIRO, FORMAS, cuadreEfectivo, htmlReciboRetiro, imprimirHtml, estatusCorte, excelCorte, imprimirCorte, pagoDe, totalesVentas,
   type DatosCorte, type Linea, type Resumen, type Retiro, type VentaCorte } from "@/lib/corteCaja";
@@ -200,11 +201,15 @@ export default function CorteCaja() {
     (async () => {
       const sb = supabase();
       const { data: { user } } = await sb.auth.getUser();
-      const { data } = await sb.from("usuario_sucursales").select("sucursales(id, codigo, nombre)").eq("user_id", user?.id ?? "");
-      let suc = ((data ?? []) as unknown as { sucursales: { id: string; codigo: string; nombre: string } | null }[]).map((x) => x.sucursales).filter((x): x is { id: string; codigo: string; nombre: string } => !!x);
+      const [{ data }, pred] = await Promise.all([
+        sb.from("usuario_sucursales").select("sucursales(id, codigo, nombre)").eq("user_id", user?.id ?? ""),
+        sucursalPredeterminada(sb, user?.id),
+      ]);
+      let suc = ((data ?? []) as unknown as { sucursales: { id: string; codigo: string; nombre: string } | null }[]).map((x) => x.sucursales)
+        .filter((x): x is { id: string; codigo: string; nombre: string } => !!x).sort((a, b) => a.codigo.localeCompare(b.codigo));
       if (!suc.length) suc = ((await sb.from("sucursales").select("id, codigo, nombre").eq("activa", true).order("codigo")).data ?? []) as { id: string; codigo: string; nombre: string }[];
       setSucursales(suc);
-      setSucursal(suc[0]?.id ?? "");
+      setSucursal(elegirSucursal(suc.map((x) => x.id), pred));
     })();
   }, []);
 

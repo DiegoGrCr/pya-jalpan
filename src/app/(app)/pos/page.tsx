@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Decimal from "decimal.js";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { elegirSucursal, sucursalPredeterminada } from "@/lib/usuarios";
 import {
   TIPO_VENTA, ProductoVenta, UnidadVenta, aBase, ajustarCantidad, nombreConCaja, calcularPartida, cantidadValida, equivalencia, fmtCantidad, fmtImporte, mxn, mxnPrecio, unidadesNecesarias,
 } from "@/lib/unidades";
@@ -28,7 +29,7 @@ interface Carrito { idempotencyKey: string; lineas: Linea[]; clienteId: string |
 
 interface FilaUnidad { id: string; nombre: string; factor: string; es_base: boolean; orden: number; precios?: { precio: string; lista_id: string }[] }
 interface FilaProducto extends Omit<ProductoVenta, "unidades"> { unidades_venta: FilaUnidad[] }
-interface FilaContexto { sucursal_id: string; sucursales: { almacenes: { id: string }[] } | null }
+interface FilaContexto { sucursal_id: string; sucursales: { codigo: string; almacenes: { id: string }[] } | null }
 interface FilaExistencia { producto_id: string; cantidad: string; apartado: string }
 
 const CARRITO_KEY = "pos-carrito-v1";
@@ -68,14 +69,21 @@ export default function PuntoDeVenta() {
     return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
   }, []);
 
-  // Contexto: primera sucursal/almacén del usuario y lista predeterminada
+  // Contexto: sucursal predeterminada del usuario (o la primera por código), su almacén y la lista predeterminada
   useEffect(() => {
     (async () => {
       try {
         const sb = supabase();
-        const { data: us } = await sb.from("usuario_sucursales").select("sucursal_id, sucursales(almacenes!almacenes_sucursal_id_fkey(id))").limit(1).maybeSingle();
-        const { data: lista } = await sb.from("listas_precios").select("id, incluye_impuestos").eq("predeterminada", true).maybeSingle();
-        const almacenId = (us as FilaContexto | null)?.sucursales?.almacenes?.[0]?.id;
+        const { data: { user } } = await sb.auth.getUser();
+        const [{ data: filas }, pred, { data: lista }] = await Promise.all([
+          sb.from("usuario_sucursales").select("sucursal_id, sucursales(codigo, almacenes!almacenes_sucursal_id_fkey(id))").eq("user_id", user?.id ?? ""),
+          sucursalPredeterminada(sb, user?.id),
+          sb.from("listas_precios").select("id, incluye_impuestos").eq("predeterminada", true).maybeSingle(),
+        ]);
+        const mias = ((filas ?? []) as unknown as FilaContexto[]).sort((a, b) => (a.sucursales?.codigo ?? "").localeCompare(b.sucursales?.codigo ?? ""));
+        const elegida = elegirSucursal(mias.map((x) => x.sucursal_id), pred);
+        const us = mias.find((x) => x.sucursal_id === elegida) ?? null;
+        const almacenId = us?.sucursales?.almacenes?.[0]?.id;
         if (us && lista && almacenId) setCtx({ sucursalId: us.sucursal_id, almacenId, listaId: lista.id, incluyeImpuestos: lista.incluye_impuestos });
         else setError("Tu usuario no tiene sucursal asignada o no hay lista de precios predeterminada.");
       } catch (e) { setError(mensajeError(e)); }

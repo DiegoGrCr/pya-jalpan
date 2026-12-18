@@ -30,6 +30,8 @@ interface Cuerpo {
   contrasena?: string;
   rol?: string;
   sucursales?: string[];
+  /** Sucursal que le sale primero al capturar; null = ninguna (la primera por código) */
+  sucursal_predeterminada?: string | null;
   activo?: boolean;
 }
 
@@ -49,6 +51,7 @@ export async function POST(req: Request) {
   if (b.rol !== undefined && !(b.rol in ROLES)) return error("Rol no válido.");
   if (b.contrasena !== undefined && b.contrasena !== "" && b.contrasena.length < 8) return error("La contraseña debe tener al menos 8 caracteres.");
   if (b.sucursales !== undefined && (!Array.isArray(b.sucursales) || b.sucursales.some((s) => typeof s !== "string"))) return error("Sucursales inválidas.");
+  if (b.sucursal_predeterminada !== undefined && b.sucursal_predeterminada !== null && typeof b.sucursal_predeterminada !== "string") return error("Sucursal predeterminada inválida.");
 
   if (b.accion === "crear") {
     const usuario = (b.usuario ?? "").trim().toLowerCase();
@@ -68,7 +71,8 @@ export async function POST(req: Request) {
     if (e1 || !creado.user) {
       return error(/already/i.test(e1?.message ?? "") ? `El usuario "${usuario}" ya existe.` : (e1?.message ?? "No se pudo crear el usuario."));
     }
-    const { error: e2 } = await sb.rpc("guardar_usuario", { p: { user_id: creado.user.id, usuario, nombre, rol: b.rol, sucursales: b.sucursales ?? [] } });
+    const { error: e2 } = await sb.rpc("guardar_usuario", { p: { user_id: creado.user.id, usuario, nombre, rol: b.rol, sucursales: b.sucursales ?? [],
+      ...(b.sucursal_predeterminada ? { sucursal_predeterminada: b.sucursal_predeterminada } : {}) } });
     if (e2) {
       await admin.auth.admin.deleteUser(creado.user.id); // no dejar cuentas a medias
       return error(e2.message);
@@ -79,7 +83,7 @@ export async function POST(req: Request) {
   if (b.accion === "actualizar") {
     if (!b.user_id) return error("Falta el usuario.");
     const p: Record<string, unknown> = { user_id: b.user_id };
-    for (const k of ["nombre", "rol", "activo", "sucursales"] as const) if (b[k] !== undefined) p[k] = b[k];
+    for (const k of ["nombre", "rol", "activo", "sucursales", "sucursal_predeterminada"] as const) if (b[k] !== undefined) p[k] = b[k];
     const { error: e1 } = await sb.rpc("guardar_usuario", { p });
     if (e1) return error(e1.message);
 

@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { sucursalPredeterminada } from "@/lib/usuarios";
 import { fmtCantidad, fmtImporte, nombreConCaja } from "@/lib/unidades";
 import { DialogoProveedor } from "@/components/DialogoProveedor";
 
@@ -47,16 +48,19 @@ export default function NuevaRecepcion() {
     (async () => {
       const sb = supabase();
       const { data: { user } } = await sb.auth.getUser();
-      const [mis, al, pr] = await Promise.all([
+      const [mis, al, pr, pred] = await Promise.all([
         sb.from("usuario_sucursales").select("sucursal_id").eq("user_id", user?.id ?? ""),
         sb.from("almacenes").select("id, nombre, sucursal_id, sucursales!almacenes_sucursal_id_fkey(codigo)").eq("activo", true).order("nombre"),
         sb.from("proveedores").select("id, nombre, dias_credito").eq("activo", true).order("nombre"),
+        sucursalPredeterminada(sb, user?.id),
       ]);
       const sucs = new Set(((mis.data ?? []) as { sucursal_id: string }[]).map((x) => x.sucursal_id));
-      const lista = ((al.data ?? []) as unknown as { id: string; nombre: string; sucursal_id: string; sucursales: { codigo: string } | null }[])
-        .filter((a) => !sucs.size || sucs.has(a.sucursal_id)).map((a) => ({ id: a.id, nombre: a.nombre, suc: a.sucursales?.codigo ?? "" }));
+      const filas = ((al.data ?? []) as unknown as { id: string; nombre: string; sucursal_id: string; sucursales: { codigo: string } | null }[])
+        .filter((a) => !sucs.size || sucs.has(a.sucursal_id));
+      const lista = filas.map((a) => ({ id: a.id, nombre: a.nombre, suc: a.sucursales?.codigo ?? "" }));
       setAlmacenes(lista);
-      setAlmacen(lista[0]?.id ?? "");
+      // De inicio, un almacén de la sucursal predeterminada del usuario
+      setAlmacen((filas.find((a) => a.sucursal_id === pred) ?? filas[0])?.id ?? "");
       setProveedores((pr.data ?? []) as { id: string; nombre: string; dias_credito: number }[]);
     })();
   }, []);

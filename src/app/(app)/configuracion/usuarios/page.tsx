@@ -8,7 +8,7 @@ import { ROLES, Rol, USUARIO_VALIDO } from "@/lib/usuarios";
 interface Sucursal { id: string; codigo: string; nombre: string; activa: boolean }
 interface Usuario { user_id: string; nombre: string; rol: Rol; activo: boolean; usuario: string | null; propietario?: boolean; usuario_sucursales: { sucursal_id: string }[] }
 
-const vacio = { usuario: "", nombre: "", contrasena: "", rol: "cajero" as Rol, sucursales: [] as string[] };
+const vacio = { usuario: "", nombre: "", contrasena: "", rol: "cajero" as Rol, sucursales: [] as string[], predeterminada: "" };
 
 async function llamar(cuerpo: Record<string, unknown>) {
   const r = await fetch("/api/usuarios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
@@ -26,11 +26,13 @@ export default function Usuarios() {
   const [yoCorreo, setYoCorreo] = useState<string | null>(null);
   const [form, setForm] = useState(vacio);
   const [editando, setEditando] = useState<string | null>(null);
-  const [edicion, setEdicion] = useState<{ nombre: string; rol: Rol; sucursales: string[] }>({ nombre: "", rol: "cajero", sucursales: [] });
+  const [edicion, setEdicion] = useState<{ nombre: string; rol: Rol; sucursales: string[]; predeterminada: string }>({ nombre: "", rol: "cajero", sucursales: [], predeterminada: "" });
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const [temas, setTemas] = useState<Record<string, string | null> | null>(null);   // null = falta la migración 0036
   const [enLinea, setEnLinea] = useState<Record<string, { equipo: string | null; ultima: string }> | null>(null); // null = falta la 0049
+  /** Sucursal predeterminada de cada usuario (user_id → sucursal_id); null = falta la migración 0083 */
+  const [predet, setPredet] = useState<Record<string, string> | null>(null);
 
   const cargar = useCallback(async () => {
     try {
@@ -45,6 +47,9 @@ export default function Usuarios() {
             .filter((x) => new Date(x.ultima_actividad).getTime() > vivo)
             .map((x) => [x.user_id, { equipo: x.equipo, ultima: x.ultima_actividad }])));
         });
+      sb.from("usuario_sucursales").select("user_id, sucursal_id").eq("predeterminada", true)
+        .then(({ data, error }: { data: unknown; error: unknown }) =>
+          setPredet(error ? null : Object.fromEntries(((data ?? []) as { user_id: string; sucursal_id: string }[]).map((x) => [x.user_id, x.sucursal_id]))));
       const [u, s, a, sesion, prop] = await Promise.all([
         sb.from("perfiles").select("user_id, nombre, rol, activo, usuario, propietario, usuario_sucursales(sucursal_id)").order("nombre"),
         sb.from("sucursales").select("id, codigo, nombre, activa").order("codigo"),
@@ -77,7 +82,9 @@ export default function Usuarios() {
   const crear = async (e: React.FormEvent) => {
     e.preventDefault();
     const usuario = form.usuario.trim().toLowerCase();
-    if (await ejecutar(() => llamar({ accion: "crear", ...form, usuario }), `Usuario "${usuario}" creado. Ya puede iniciar sesión con su usuario y contraseña.`))
+    const { predeterminada, ...datos } = form;
+    const pred = predet !== null && form.sucursales.includes(predeterminada) ? { sucursal_predeterminada: predeterminada } : {};
+    if (await ejecutar(() => llamar({ accion: "crear", ...datos, usuario, ...pred }), `Usuario "${usuario}" creado. Ya puede iniciar sesión con su usuario y contraseña.`))
       setForm(vacio);
   };
 
@@ -101,19 +108,37 @@ export default function Usuarios() {
   };
 
   const guardarEdicion = async (u: Usuario) => {
-    if (await ejecutar(() => llamar({ accion: "actualizar", user_id: u.user_id, ...edicion }), `Cambios de ${edicion.nombre} guardados.`))
+    const { predeterminada, ...datos } = edicion;
+    const pred = predet !== null ? { sucursal_predeterminada: datos.sucursales.includes(predeterminada) ? predeterminada : null } : {};
+    if (await ejecutar(() => llamar({ accion: "actualizar", user_id: u.user_id, ...datos, ...pred }), `Cambios de ${edicion.nombre} guardados.`))
       setEditando(null);
   };
 
   const nombreSuc = (id: string) => { const s = sucursales.find((x) => x.id === id); return s ? `${s.codigo} - ${s.nombre}` : "?"; };
-  const casillas = (sel: string[], cambiar: (v: string[]) => void) => (
-    <div className="flex flex-wrap gap-x-4 gap-y-1">
-      {sucursales.filter((s) => s.activa || sel.includes(s.id)).map((s) => (
-        <label key={s.id} className="text-sm whitespace-nowrap">
-          <input type="checkbox" checked={sel.includes(s.id)}
-            onChange={(e) => cambiar(e.target.checked ? [...sel, s.id] : sel.filter((x) => x !== s.id))} /> {s.codigo} - {s.nombre}
+  /** Sucursales del usuario en el orden de la lista (por código) */
+  const ordenSuc = (ids: string[]) => sucursales.map((s) => s.id).filter((id) => ids.includes(id));
+  /** Casillas de sucursales y, si tiene más de una, cuál le sale de inicio al capturar */
+  const casillas = (sel: string[], pred: string, cambiar: (v: string[], pred: string) => void) => (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {sucursales.filter((s) => s.activa || sel.includes(s.id)).map((s) => (
+          <label key={s.id} className="text-sm whitespace-nowrap">
+            <input type="checkbox" checked={sel.includes(s.id)}
+              onChange={(e) => {
+                const v = e.target.checked ? [...sel, s.id] : sel.filter((x) => x !== s.id);
+                cambiar(v, v.includes(pred) ? pred : "");
+              }} /> {s.codigo} - {s.nombre}
+          </label>
+        ))}
+      </div>
+      {predet !== null && sel.length > 1 && (
+        <label className="text-sm max-w-md">Sucursal predeterminada (la que le sale al capturar ventas, cotizaciones y apartados)
+          <select className="campo" value={sel.includes(pred) ? pred : ""} onChange={(e) => cambiar(sel, e.target.value)}>
+            <option value="">Sin elegir: la primera por código</option>
+            {sucursales.filter((s) => sel.includes(s.id)).map((s) => <option key={s.id} value={s.id}>{s.codigo} - {s.nombre}</option>)}
+          </select>
         </label>
-      ))}
+      )}
     </div>
   );
 
@@ -150,7 +175,7 @@ export default function Usuarios() {
           </label>
           <div className="sm:col-span-2 lg:col-span-4">
             <div className="mb-1">Sucursales donde puede trabajar{form.rol === "administrador" ? " (el administrador ve todas)" : form.rol === "facturacion" ? " (no hace falta: Contabilidad ve todas y no puede vender ni modificar)" : ""}</div>
-            {casillas(form.sucursales, (v) => setForm({ ...form, sucursales: v }))}
+            {casillas(form.sucursales, form.predeterminada, (v, pred) => setForm({ ...form, sucursales: v, predeterminada: pred }))}
           </div>
           <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
             <button className="btn-primario" disabled={trabajando || usuarioInvalido}>{trabajando ? "Guardando…" : "Crear usuario"}</button>
@@ -179,7 +204,7 @@ export default function Usuarios() {
                       {Object.entries(ROLES).filter(([k]) => propietario || k !== "administrador").map(([k, t]) => <option key={k} value={k}>{t}</option>)}
                     </select>
                   </td>
-                  <td className="py-2">{casillas(edicion.sucursales, (v) => setEdicion({ ...edicion, sucursales: v }))}</td>
+                  <td className="py-2">{casillas(edicion.sucursales, edicion.predeterminada, (v, pred) => setEdicion({ ...edicion, sucursales: v, predeterminada: pred }))}</td>
                   <td className="py-2">{u.activo ? "Activo" : "Inactivo"}</td>
                   <td />
                   <td className="py-2 text-right whitespace-nowrap">
@@ -193,7 +218,11 @@ export default function Usuarios() {
                   <td className="py-2">{u.usuario ?? (u.user_id === yo && yoCorreo ? yoCorreo : <span className="text-[var(--tenue)]">(correo)</span>)}</td>
                   <td className="py-2">{u.nombre}{u.propietario && <span className="text-xs text-[var(--tenue)]"> (propietario)</span>}{esYo && <span className="text-xs text-[var(--tenue)]"> (tú)</span>}</td>
                   <td className="py-2">{ROLES[u.rol] ?? u.rol}</td>
-                  <td className="py-2">{u.rol === "administrador" && !sus.length ? "Todas" : sus.map(nombreSuc).join(", ") || "—"}</td>
+                  <td className="py-2">{u.rol === "administrador" && !sus.length ? "Todas" : !sus.length ? "—" : ordenSuc(sus).map((id, i) => (
+                    <span key={id}>{i > 0 && ", "}{nombreSuc(id)}
+                      {sus.length > 1 && predet?.[u.user_id] === id && <span className="ml-1 px-1.5 rounded text-xs bg-emerald-100 text-emerald-900" title="Es la que le sale al capturar">predeterminada</span>}
+                    </span>
+                  ))}</td>
                   <td className="py-2">{u.activo ? "Activo" : "Inactivo"}
                     {enLinea?.[u.user_id] && <div className="text-xs text-emerald-700" title={`Última actividad: ${new Date(enLinea[u.user_id].ultima).toLocaleTimeString("es-MX")}`}>
                       ● En línea{enLinea[u.user_id].equipo ? ` · ${enLinea[u.user_id].equipo}` : ""}</div>}
@@ -216,7 +245,7 @@ export default function Usuarios() {
                   </td>
                   <td className="py-2 text-right whitespace-nowrap">
                     {editable && <>
-                    <button className="underline mr-3" onClick={() => { setEditando(u.user_id); setEdicion({ nombre: u.nombre, rol: u.rol, sucursales: sus }); }}>Editar</button>
+                    <button className="underline mr-3" onClick={() => { setEditando(u.user_id); setEdicion({ nombre: u.nombre, rol: u.rol, sucursales: sus, predeterminada: predet?.[u.user_id] ?? "" }); }}>Editar</button>
                     <button className="underline mr-3" disabled={trabajando} onClick={() => cambiarContrasena(u)}>Contraseña</button>
                     {!esYo && !u.propietario && <button className="underline" disabled={trabajando} onClick={() => alternarActivo(u)}>{u.activo ? "Desactivar" : "Activar"}</button>}
                     {!esYo && enLinea?.[u.user_id] && <button className="underline ml-3" disabled={trabajando} onClick={() => cerrarSesion(u)}>Cerrar sesión</button>}

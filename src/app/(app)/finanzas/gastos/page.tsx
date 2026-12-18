@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { sucursalPredeterminada } from "@/lib/usuarios";
 import { fmtImporte } from "@/lib/unidades";
 import { FORMAS_PAGO, fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
 import { FORMAS_GASTO, GRUPOS_GASTO, libroGastos, resumenGastos } from "@/lib/gastos";
@@ -41,6 +42,8 @@ export default function Gastos() {
   // Sucursales donde el usuario puede registrar gastos (las suyas; si no tiene asignadas, todas)
   const [mias, setMias] = useState<SucursalGasto[]>([]);
   const [registrando, setRegistrando] = useState(false);
+  /** Sucursal predeterminada del usuario: la que sale al registrar un gasto si no hay filtro de sucursal */
+  const [predeterminada, setPredeterminada] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -49,9 +52,13 @@ export default function Gastos() {
       const todas = (data ?? []) as SucursalGasto[];
       setSucursales(todas);
       const { data: { user } } = await sb.auth.getUser();
-      const { data: us } = await sb.from("usuario_sucursales").select("sucursal_id").eq("user_id", user?.id ?? "");
+      const [{ data: us }, pred] = await Promise.all([
+        sb.from("usuario_sucursales").select("sucursal_id").eq("user_id", user?.id ?? ""),
+        sucursalPredeterminada(sb, user?.id),
+      ]);
       const ids = new Set(((us ?? []) as { sucursal_id: string }[]).map((x) => x.sucursal_id));
       setMias(ids.size ? todas.filter((x) => ids.has(x.id)) : todas);
+      setPredeterminada(pred);
     })();
   }, []);
   useEffect(() => { if (!ok) return; const t = setTimeout(() => setOk(null), 4000); return () => clearTimeout(t); }, [ok]);
@@ -122,7 +129,7 @@ export default function Gastos() {
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
       {ok && <div role="status" className="rounded px-4 py-2 bg-emerald-100 text-emerald-900">{ok}</div>}
       {registrando && (
-        <GastoDialogo sucursales={mias} sucursal={sucursal || undefined} formaInicial="transferencia" onCerrar={() => setRegistrando(false)}
+        <GastoDialogo sucursales={mias} sucursal={sucursal || predeterminada || undefined} formaInicial="transferencia" onCerrar={() => setRegistrando(false)}
           onGuardado={async () => { setRegistrando(false); setOk("Gasto registrado."); await cargar(); }} />
       )}
 

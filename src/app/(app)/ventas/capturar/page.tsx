@@ -12,6 +12,7 @@ import Decimal from "decimal.js";
 import { useRouter } from "next/navigation";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { EMPRESA_VACIA, EmpresaDoc, cargarEmpresa } from "@/lib/documentoVenta";
+import { elegirSucursal, sucursalPredeterminada } from "@/lib/usuarios";
 import { TIPO_VENTA, ProductoVenta, UnidadVenta, aBase, ajustarCantidad, nombreConCaja, calcularPartida, cantidadValida, fmtCantidad, fmtImporte, medida, unidadesNecesarias } from "@/lib/unidades";
 
 type Forma = "efectivo" | "transferencia" | "tarjeta_debito" | "tarjeta_credito" | "saldo_favor";
@@ -120,12 +121,17 @@ export default function CapturarVenta() {
         let suc = await sb.from("usuario_sucursales").select("sucursales(id, codigo, nombre, cp_expedicion, direccion, telefono, almacen_predeterminado_id)").eq("user_id", user!.id);
         if (suc.error) suc = await sb.from("usuario_sucursales").select("sucursales(id, codigo, nombre, cp_expedicion, direccion, telefono)").eq("user_id", user!.id);
         if (suc.error) suc = await sb.from("usuario_sucursales").select("sucursales(id, codigo, nombre, cp_expedicion)").eq("user_id", user!.id);
-        const [alm, pub, lp] = await Promise.all([
+        const [alm, pub, lp, pred] = await Promise.all([
           sb.from("almacenes").select("id, nombre, sucursal_id, multisucursal").eq("activo", true).order("nombre"),
           sb.from("clientes").select(CLIENTE_COLS).eq("es_publico_general", true).maybeSingle(),
           sb.from("listas_precios").select("id, incluye_impuestos").eq("predeterminada", true).maybeSingle(),
+          sucursalPredeterminada(sb, user?.id),
         ]);
-        const sucs = ((suc.data ?? []) as unknown as { sucursales: Sucursal }[]).map((x) => x.sucursales).filter(Boolean);
+        const sucs = ((suc.data ?? []) as unknown as { sucursales: Sucursal }[]).map((x) => x.sucursales).filter(Boolean)
+          .sort((a, b) => a.codigo.localeCompare(b.codigo));
+        // La que sale de inicio: la predeterminada del usuario (Configuración › Usuarios) o la primera por código
+        const s0 = elegirSucursal(sucs.map((x) => x.id), pred);
+        const a0 = sucs.find((x) => x.id === s0)?.almacen_predeterminado_id ?? ((alm.data ?? []) as Almacen[]).find((a) => a.sucursal_id === s0)?.id ?? "";
         setSucursales(sucs);
         setAlmacenes((alm.data ?? []) as Almacen[]);
         setPublico(pub.data as Cliente);
@@ -136,10 +142,9 @@ export default function CapturarVenta() {
         const editarId = qs.get("editar");
         if (editarId) { await cargarEdicion(editarId, lp.data?.id ?? null); return; }
         // Cotizaciones: nueva (?cotizar=1), editar (?cotizacion=id) o vender desde una (?desde_cotizacion=id)
-        const s0c = sucs[0]?.id ?? "", a0c = sucs[0]?.almacen_predeterminado_id ?? ((alm.data ?? []) as Almacen[]).find((a) => a.sucursal_id === s0c)?.id ?? "";
-        if (qs.get("cotizar")) { setC({ ...capturaNueva(s0c, a0c, pub.data as Cliente), cotizacion: { vigencia: masDias(15) } }); return; }
+        if (qs.get("cotizar")) { setC({ ...capturaNueva(s0, a0, pub.data as Cliente), cotizacion: { vigencia: masDias(15) } }); return; }
         // Apartados: nuevo (?apartar=1) o liquidar uno (?liquidar=id)
-        if (qs.get("apartar")) { setC({ ...capturaNueva(s0c, a0c, null), apartar: true }); return; }
+        if (qs.get("apartar")) { setC({ ...capturaNueva(s0, a0, null), apartar: true }); return; }
         const liqId = qs.get("liquidar");
         if (liqId) { await cargarApartadoCaptura(liqId, lp.data?.id ?? null); return; }
         const cotId = qs.get("cotizacion") || qs.get("desde_cotizacion") || qs.get("copiar_cotizacion");
@@ -149,11 +154,7 @@ export default function CapturarVenta() {
         try { const s = localStorage.getItem(CLAVE_LOCAL); if (s) guardada = JSON.parse(s); } catch { /* sin almacenamiento */ }
         if (guardada?.edicion || guardada?.cotizacion || guardada?.desdeCotizacion || guardada?.apartar || guardada?.liquidar) guardada = null;
         if (guardada && guardada.lineas.length) setC(guardada);
-        else {
-          const s0 = sucs[0]?.id ?? "";
-          const a0 = sucs[0]?.almacen_predeterminado_id ?? ((alm.data ?? []) as Almacen[]).find((a) => a.sucursal_id === s0)?.id ?? "";
-          setC(capturaNueva(s0, a0, pub.data as Cliente));
-        }
+        else setC(capturaNueva(s0, a0, pub.data as Cliente));
       } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); }
     })();
   }, []);
@@ -805,7 +806,7 @@ export default function CapturarVenta() {
                 <th className="py-1 pl-2 pr-3 font-normal w-32">Código</th><th className="font-normal w-28 pr-3">Unidad</th><th className="font-normal pr-3">Concepto</th>
                 <th className="font-normal w-24">Cant.</th><th className="font-normal w-28">Precio</th>
                 {conDescuento && <th className="font-normal w-36">Descuento</th>}
-                <th className="font-normal w-28 text-right pr-3">Importe</th><th className="w-40"></th>
+                <th className="font-normal w-28 text-right pr-3">Importe</th><th className={!c.cotizacion && !c.apartar ? "w-60" : "w-40"}></th>
               </tr>
             </thead>
             <tbody>
@@ -903,9 +904,7 @@ export default function CapturarVenta() {
                           {/* globo de comentario */}
                           <path d="M4 5h16v11H9l-5 4V5Z" />
                         </BotonIcono>
-                        {!c.cotizacion && !c.apartar && <label title="Se entrega ahora (desmarca si se entrega después)" className="flex items-center gap-1 text-xs mx-1 cursor-pointer">
-                          <input type="checkbox" checked={l.entregarAhora} onChange={(e) => editar(l.uid, { entregarAhora: e.target.checked })} /> Ent.
-                        </label>}
+                        {!c.cotizacion && !c.apartar && <BotonEntrega entregado={l.entregarAhora} onClick={() => editar(l.uid, { entregarAhora: !l.entregarAhora })} />}
                         <button aria-label="Quitar partida" title={Number(l.entregada) > 0 ? "No se puede quitar: ya se entregó material" : "Quitar partida"}
                           disabled={Number(l.entregada) > 0} className="w-7 h-7 rounded-full text-white flex items-center justify-center disabled:opacity-40"
                           style={{ background: "var(--peligro)" }} onClick={() => setC((v) => ({ ...v, lineas: v.lineas.filter((x) => x.uid !== l.uid) }))}>
@@ -1130,6 +1129,23 @@ export default function CapturarVenta() {
 }
 
 /** Botón redondo con icono (gris; azul cuando está en uso). */
+/** Si el material del renglón se entrega al guardar la venta o queda pendiente de entregar; al tocarlo cambia. */
+function BotonEntrega({ entregado, onClick }: { entregado: boolean; onClick: () => void }) {
+  const titulo = entregado
+    ? "El cliente se lleva el material ahora. Toca para dejarlo pendiente de entregar."
+    : "El material queda pendiente de entregar (se entrega después). Toca si el cliente se lo lleva ahora.";
+  return (
+    <button type="button" role="switch" aria-checked={entregado} title={titulo} aria-label={entregado ? "Entregado" : "Por entregar"} onClick={onClick}
+      className={`mx-1 h-7 px-2.5 rounded-full border text-xs font-medium flex items-center gap-1 ${entregado
+        ? "bg-emerald-100 text-emerald-900 border-emerald-300" : "bg-orange-100 text-orange-900 border-orange-300"}`}>
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {entregado ? <path d="M5 12.5l4.5 4.5L19 7.5" /> : <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>}
+      </svg>
+      {entregado ? "Entregado" : "Por entregar"}
+    </button>
+  );
+}
+
 function BotonIcono({ activo, titulo, onClick, children }: { activo: boolean; titulo: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" title={titulo} aria-label={titulo} aria-pressed={activo} onClick={onClick}
