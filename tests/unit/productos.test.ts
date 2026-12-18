@@ -83,7 +83,8 @@ describe("Plantilla de productos", () => {
     expect(pisos.filas[1].datos.imagen).toBeNull();
     expect(pisos.filas[2].errores.join()).toMatch(/IMAGEN debe ser un enlace/);
     // Solo SKU e IMAGEN: únicamente la foto (sin nombre, precio ni avisos)
-    expect(fotos.filas[0]).toEqual({ fila: 2, errores: [], avisos: [], datos: { fila: 2, sku: "ej-6060-001", imagen: "https://ejemplo.test/otra.png", soloImagen: true } });
+    expect(fotos.filas[0]).toMatchObject({ fila: 2, errores: [], avisos: [], datos: { fila: 2, sku: "ej-6060-001", imagen: "https://ejemplo.test/otra.png", soloImagen: true } });
+    expect(fotos.filas[0].datos).toEqual({ fila: 2, sku: "ej-6060-001", imagen: "https://ejemplo.test/otra.png", soloImagen: true });
     // SKU sin imagen es una fila normal (actualiza el producto)
     expect(fotos.filas[1].datos.soloImagen).toBeUndefined();
   });

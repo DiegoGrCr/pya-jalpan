@@ -21,7 +21,7 @@ interface Ajuste {
 }
 interface Linea { uid: string; p: ProductoSimple; signo: 1 | -1; cajas: string; piezas: string; unidadId: string; cantidad: string }
 const MOTIVOS = ["Merma o rotura", "Material dañado", "Corrección de captura", "Material encontrado", "Uso interno / muestra", "Regalo o cortesía", "Otro"];
-const ORIGEN: Record<string, string> = { manual: "Ajuste", conteo: "Conteo físico", inventario_inicial: "Inventario inicial", hoja_calculo: "Hoja de cálculo" };
+const ORIGEN: Record<string, string> = { manual: "Ajuste", conteo: "Conteo físico", inventario_inicial: "Inventario inicial", hoja_calculo: "Hoja de bodega" };
 const baseDe = (p: ProductoSimple, cajas: string, piezas: string, unidadId: string, cantidad: string) => {
   const cp = cajaPieza(p);
   if (cp) return (Number(cajas) || 0) * cp.caja.factor + (Number(piezas) || 0) * cp.pieza.factor;

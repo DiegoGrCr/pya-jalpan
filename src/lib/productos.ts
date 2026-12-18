@@ -226,7 +226,11 @@ export async function generarPlantilla(): Promise<Blob> {
   return new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 
-export interface FilaImport { fila: number; datos: Record<string, unknown>; errores: string[]; avisos: string[] }
+export interface FilaImport {
+  fila: number; datos: Record<string, unknown>; errores: string[]; avisos: string[];
+  /** Celdas tal cual por columna reconocida (la hoja de bodega toma de aquí las cantidades) */
+  crudo?: Record<string, string>;
+}
 export interface HojaImport { nombre: string; tieneMarca: boolean; tieneCategoria: boolean; filas: FilaImport[]; columnas: string[] }
 
 /** Texto de una celda (resuelve celdas combinadas, fórmulas y texto enriquecido). */
@@ -269,7 +273,7 @@ export async function leerExcel(archivo: File): Promise<HojaImport[]> {
       // Fila de producto: trae descripción, SKU o algún dato (marca, categoría y formato solos no cuentan:
       // el formato puede venir de una celda combinada)
       if (!["nombre", "sku", "piezas_por_caja", "m2_por_caja", "cajas", "piezas_sueltas", "cantidad", "precio", "codigo_barras", "kg_por_bulto"].some((k) => d[k])) continue;
-      filas.push(armarFila(r, d));
+      filas.push({ ...armarFila(r, d), crudo: d });
     }
     hojas.push({ nombre: ws.name, tieneMarca: claves.includes("marca"), tieneCategoria: claves.includes("categoria"), filas, columnas: claves });
   });
