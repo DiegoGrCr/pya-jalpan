@@ -466,8 +466,6 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
   const altoFirma = conFirma ? 8.2 + 4.9 + 10.5 + 3.8 : 0;
   const altoAbajo = hayAbajo ? 4.4 + altoCols + altoFirma : 0;
   const limite = PIE - 5.1;
-  /** Hasta dónde pueden llegar las notas y los totales para que lo de abajo quepa en la misma hoja */
-  const tope = hayAbajo ? limite - altoAbajo - 4.3 : PIE - 3;
 
   // ---------- Importe con letra, forma de pago, notas | totales ----------
   const xTot = 142.4, xVal = D - 2.3, anchoIzqB = 136 - M;
@@ -479,11 +477,11 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
   if (Number(v.cambio) > 0) rico.push({ t: " · Cambio: " }, { t: pesos(v.cambio), b: true });
   fuente("normal", 9, OSCURO);
   const letra = doc.splitTextToSize(letraOracion(importeConLetra(v.total)), anchoIzqB) as string[];
-  const notas = v.comentarios ? (fuente("normal", 9, NEGRO), doc.splitTextToSize(v.comentarios, anchoIzqB - 5.4) as string[]) : [];
-  const conNotas = esRemision || notas.length > 0;
-  // la remisión deja espacio para escribir a mano; se encoge si así cabe todo en la hoja
-  const altoNotasMin = conNotas ? Math.max(esRemision ? 12 : 0, 8.2 + notas.length * 4.06 + 1.5) : 0;
-  let altoNotas = conNotas ? Math.max(esRemision ? 24.8 : 0, altoNotasMin) : 0;
+  // el recuadro de notas solo sale si la venta trae notas
+  const textoNotas = v.comentarios?.trim() ?? "";
+  const notas = textoNotas ? (fuente("normal", 9, NEGRO), doc.splitTextToSize(textoNotas, anchoIzqB - 5.4) as string[]) : [];
+  const conNotas = notas.length > 0;
+  const altoNotas = conNotas ? 8.2 + notas.length * 4.06 + 1.5 : 0;
   const finRico = (y0: number) => rico.length ? textoRico(doc, rico, M, y0, anchoIzqB, 9, 4.8, OSCURO, false) : y0 - 4.8;
   const altoBloque = Math.max((finRico(7.1 + (letra.length - 1) * 4.8 + 4.8) - 7.1) + (conNotas ? 3.1 + altoNotas : 0), 20) + 7.1;
   if (y + altoBloque > PIE - 3) { doc.addPage(); y = 12.7; }
@@ -495,7 +493,6 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
   let finIzq = yl;
   if (conNotas) {
     const yN = yl + 3.1;
-    if (yN + altoNotas > tope && yN + altoNotasMin <= tope) altoNotas = tope - yN;
     doc.setDrawColor(120).setLineWidth(0.3).rect(M, yN, anchoIzqB, altoNotas);
     fuente("bold", 9, NEGRO).text("Notas", M + 2.7, yN + 4.2);
     fuente("normal", 9, NEGRO);
@@ -609,7 +606,7 @@ function pdfTicket(JsPDF: typeof import("jspdf").jsPDF, v: VentaDoc, ancho: 58 |
     if (Number(v.cambio)) fila("Cambio", n2(v.cambio), true);
     if (v.tipo === "credito") fila("Saldo a crédito", n2(v.saldo), true);
     y += 1; centro(importeConLetra(v.total), false, fs - 1);
-    if (v.comentarios) { y += 1; centro(v.comentarios); }
+    if (v.comentarios?.trim()) { y += 1; centro(v.comentarios.trim()); }
     y += 2; centro(v.esCotizacion ? "Precios sujetos a cambio después de la vigencia" : "Gracias por su compra"); centro("Este ticket no es un comprobante fiscal.", false, fs - 1);
     return y + 4;
   };

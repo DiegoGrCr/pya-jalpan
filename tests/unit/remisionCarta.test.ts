@@ -98,6 +98,16 @@ describe("PDF carta", () => {
     }
   });
 
+  it("el recuadro «Notas» solo sale si la venta trae notas", async () => {
+    const conNotas = async (v: VentaDoc) => new TextDecoder("latin1").decode(await (await generarPdf(v, "carta")).arrayBuffer()).includes("(Notas) Tj");
+    expect(await conNotas(venta())).toBe(true);
+    expect(await conNotas(venta({ esCotizacion: true, vigencia: "2026-12-30", pagos: [] }))).toBe(true);
+    for (const comentarios of [null, "", "   \n "]) {
+      expect(await conNotas(venta({ comentarios }))).toBe(false);
+      expect(await conNotas(venta({ comentarios, esCotizacion: true, vigencia: "2026-12-30", pagos: [] }))).toBe(false);
+    }
+  });
+
   it("muchas partidas pasan a una segunda hoja", async () => {
     expect(await paginas(await generarPdf(venta({}, 30), "carta"))).toBeGreaterThanOrEqual(2);
   });
