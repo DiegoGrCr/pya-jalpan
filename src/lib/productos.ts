@@ -61,18 +61,19 @@ const num = (v: string | number | null | undefined): Decimal | null => {
 };
 
 /**
- * Precios de piso desde el precio por m² (sin IVA), sin redondear, igual que en la base de datos (0084):
- * caja = m² por caja × precio m²; pieza = área real de la pieza (ancho × alto del formato) × precio m²;
- * si el formato no trae medida, área = m² por caja ÷ piezas.
+ * Precios de piso desde el precio por m² (sin IVA), sin redondear, igual que en la base de datos (0084/0085):
+ * caja = m² por caja × precio m²; pieza = área de la pieza × precio m², donde el área es la medida del formato
+ * (ancho × alto) si cuadra con la caja (±10 %); si no (piezas irregulares) o no trae medida, m² por caja ÷ piezas.
  */
 export function preciosPiso(m2PorCaja: string, piezasPorCaja: string, precioM2: string, formato = "") {
   const m2 = num(m2PorCaja), pz = num(piezasPorCaja), pm2 = num(precioM2);
   if (!m2 || !pz || !pm2 || pz.lte(0)) return null;
   const real = areaFormato(formato);
   const deCaja = m2.div(pz);
-  const m2PorPieza = real && real.gt(0) ? real : deCaja;
+  const cuadra = !!real && real.gt(0) && real.minus(deCaja).abs().lte(deCaja.times(0.1));
+  const m2PorPieza = cuadra ? real! : deCaja;
   // Sin redondear a centavos: la BD guarda hasta 6 decimales
-  return { caja: m2.times(pm2).toDecimalPlaces(6), pieza: m2PorPieza.times(pm2).toDecimalPlaces(6), m2PorPieza, deFormato: m2PorPieza === real, deCaja };
+  return { caja: m2.times(pm2).toDecimalPlaces(6), pieza: m2PorPieza.times(pm2).toDecimalPlaces(6), m2PorPieza, deFormato: cuadra, deCaja };
 }
 
 /** Área de la pieza según el formato en cm ('60x60' -> 0.36 m², '60.5x60.5' -> 0.366025 m²); null si no se puede leer. */

@@ -1,4 +1,4 @@
-/** 0084: precio por pieza con el área real del formato; SKU con la medida redondeada; recalcula lo calculado solo. */
+/** 0084/0085: precio por pieza con el área real del formato (si cuadra con la caja); SKU con la medida redondeada. */
 import { beforeAll, afterAll, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { startDb, stopDb, seed, rpc, q, Seed } from "./setup";
@@ -48,4 +48,19 @@ it("la migración recalcula los precios por pieza que se calcularon solos y resp
   expect(await precio(calculado, "PIEZA")).toBe(36.6025);
   expect(await precio(manual, "PIEZA")).toBe(40);
   expect(await precio(noCuadra, "PIEZA")).toBe(36.6);
+});
+
+it("0085: piezas irregulares (la medida no cuadra con la caja) se cobran con m² por caja ÷ piezas", async () => {
+  // la prueba anterior volvió a ejecutar la 0084 (que trae su propia guardar_producto): se deja la versión vigente
+  const sql = readFileSync("supabase/migrations/20261218000085_piezas_irregulares.sql", "utf8");
+  await q(sql);
+  const r = await rpc(s.admin, "guardar_producto", { nombre: "Piso Ficticio Irregular", presentacion: "piso", formato: "34x50",
+    piezas_por_caja: "8", m2_por_caja: "1.2", precio_m2: "100" });
+  expect(await precio(r.producto_id, "PIEZA")).toBe(15);
+  expect(Number((await q(`select area_pieza('34x50', 1.2, 8) as a`))[0].a)).toBe(0.15);
+  expect(Number((await q(`select area_pieza('60.5x60.5', 1.83, 5) as a`))[0].a)).toBe(0.366025);
+  // Si quedó con el área del formato (guardado entre la 0084 y la 0085), la migración lo regresa
+  await fija(r.producto_id, 17);
+  await q(sql); await q(sql);
+  expect(await precio(r.producto_id, "PIEZA")).toBe(15);
 });

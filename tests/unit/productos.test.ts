@@ -121,6 +121,10 @@ describe("Plantilla de productos", () => {
     expect(p.deCaja.toString()).toBe("0.366");
     // Sin medida: como antes
     expect(preciosPiso("1.5", "7", "116.69", "Mosaico")!.deFormato).toBe(false);
+    // 0085: piezas irregulares (34x50 = 0.17 m², pero 8 piezas cubren 1.2 m²): m² por caja ÷ piezas
+    const irr = preciosPiso("1.2", "8", "100", "34x50")!;
+    expect(irr.deFormato).toBe(false);
+    expect(irr.pieza.toString()).toBe("15");
   });
 
   it("el SKU usa la medida redondeada", () => {

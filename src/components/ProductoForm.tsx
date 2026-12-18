@@ -229,7 +229,7 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
                 {calc && !manualCaja ? (
                   <div className="mt-1">
                     Caja: <b>{mxnPrecio(calc.caja)}</b> · Pieza: <b>{mxnPrecio(calc.pieza)}</b>
-                    <div className="text-xs text-[var(--tenue)]">Área por pieza: {calc.m2PorPieza.toDecimalPlaces(4).toString()} m² {calc.deFormato ? `(medida ${f.formato.trim()})` : "(m² por caja ÷ piezas: escribe la medida en el formato, p. ej. 60.5x60.5)"}</div>
+                    <div className="text-xs text-[var(--tenue)]">Área por pieza: {calc.m2PorPieza.toDecimalPlaces(4).toString()} m² {calc.deFormato ? `(medida ${f.formato.trim()})` : areaFormato(f.formato) ? "(m² por caja ÷ piezas: la medida no cuadra con la caja)" : "(m² por caja ÷ piezas: escribe la medida en el formato, p. ej. 60.5x60.5)"}</div>
                   </div>
                 ) : !manualCaja && <div className="mt-1 text-[var(--tenue)]">Se calculan al llenar caja y precio por m².</div>}
                 <label className="text-xs block mt-1"><input type="checkbox" checked={manualCaja} onChange={(e) => setManualCaja(e.target.checked)} /> Escribir precio de caja y pieza a mano</label>
@@ -245,6 +245,7 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
                 <p className="text-xs text-amber-800 bg-amber-50 rounded px-2 py-1">
                   Revisa: con {f.m2_por_caja} m² y {f.piezas_por_caja} piezas, cada pieza mide {calc.deCaja.toDecimalPlaces(4).toString()} m²,
                   pero el formato {f.formato} da {nominal.toDecimalPlaces(4).toString()} m² ({nominal.times(f.piezas_por_caja || 0).toDecimalPlaces(4).toString()} m² por caja).
+                  Si son piezas irregulares está bien: la pieza se cobra con m² por caja ÷ piezas.
                 </p>
               ) : null;
             })()}
