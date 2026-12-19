@@ -415,15 +415,15 @@ export default function DetalleVenta() {
         <Link href="/ventas/lista" className="underline text-sm">← Lista de ventas</Link>
       </div>
 
-      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] text-sm overflow-hidden">
+      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] text-sm">
         {/* Barra de título con acciones */}
-        <div className="flex items-center justify-between gap-3 px-4 py-2 text-white" style={{ background: cancelada ? "var(--peligro)" : "var(--acento)" }}>
+        <div className="flex items-center justify-between gap-3 px-4 py-2 text-white rounded-t-md" style={{ background: cancelada ? "var(--peligro)" : "var(--acento)" }}>
           <div className="text-lg font-semibold">{tituloDe(v).replace(/ (\S+)$/, " - $1")}</div>
           <div className="relative">
             <button className="px-3 py-1 rounded bg-white/15 hover:bg-white/25 text-sm" aria-haspopup="menu" aria-expanded={menu}
               onClick={() => setMenu(!menu)}>Acciones ▾</button>
             {menu && (
-              <ul role="menu" className="absolute right-0 mt-1 w-60 z-20 bg-[var(--panel)] text-[var(--texto)] border border-[var(--borde)] rounded shadow-lg py-1">
+              <ul role="menu" className="absolute right-0 mt-1 w-60 z-30 max-h-[75vh] overflow-y-auto bg-[var(--panel)] text-[var(--texto)] border border-[var(--borde)] rounded shadow-lg py-1">
                 {acciones.map((a) => (
                   <li key={a.texto}>
                     <button role="menuitem" disabled={a.deshabilitado || trabajando} title={a.nota}
