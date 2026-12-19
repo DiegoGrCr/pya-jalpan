@@ -50,7 +50,7 @@ export interface VentaDoc {
   capturo?: string | null;
   sucursal: { codigo: string; nombre: string; cp_expedicion: string | null; direccion: string | null; telefono: string | null; lugar_expedicion: string | null };
   almacen: string;
-  cliente: { nombre: string; razon_social: string | null; rfc: string | null; correo_facturas: string | null; telefono: string | null; es_publico_general: boolean; direccion?: string | null };
+  cliente: { id?: string; nombre: string; razon_social: string | null; rfc: string | null; correo_facturas: string | null; telefono: string | null; es_publico_general: boolean; direccion?: string | null };
   empresa: EmpresaDoc;
   envio?: EnvioDoc | null;
   partidas: PartidaDoc[]; pagos: PagoDoc[];
@@ -91,7 +91,7 @@ const PROD = "sku, nombre, unidad_base, m2_por_caja, piezas_por_caja, formato", 
 const consultaVenta = (sucursal: string, prod = PROD) => `id, serie, folio, fecha, tipo, estado, subtotal, descuento, ieps, iva, total, pagado, saldo, cambio,
   vencimiento, comentarios, motivo_cancelacion, factura_uuid,
   sucursales(${sucursal}), almacenes(nombre),
-  clientes(nombre, razon_social, rfc, correo_facturas, telefono, es_publico_general, direccion),
+  clientes(id, nombre, razon_social, rfc, correo_facturas, telefono, es_publico_general, direccion),
   venta_partidas(renglon, unidad_nombre, factor, cantidad, cantidad_base, cantidad_entregada, precio_unitario, descuento, total,
     iva_tasa, ieps_tasa, vendida_sin_existencia, productos(${prod})),
   venta_pagos(id, forma, importe, referencia, fecha)`;

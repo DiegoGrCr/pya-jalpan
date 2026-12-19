@@ -55,6 +55,9 @@ export default function DetalleVenta() {
   const [pago, setPago] = useState<{ clave: string; forma: string; importe: string; referencia: string; comentarios: string } | null>(null);
   // Corregir la forma de un pago ya registrado (0074)
   const [cambioForma, setCambioForma] = useState<{ id: string; antes: string; forma: string; referencia: string; importe: string } | null>(null);
+  // Cambiar el cliente y dejarla por cobrar (0088): p. ej. se capturó a Público en general como pagada por error
+  type ClienteElegido = { id: string; nombre: string; limite: number; dias: number };
+  const [cambioCli, setCambioCli] = useState<{ cliente: ClienteElegido | null; porCobrar: "" | "credito" | "pendiente" } | null>(null);
 
   // Cierra el menú de acciones al hacer clic fuera
   useEffect(() => {
@@ -126,13 +129,36 @@ export default function DetalleVenta() {
     setBuscaCli((b) => ({ ...b, lista: (data ?? []) as { id: string; nombre: string; telefono: string | null }[] }));
   };
   const altaCliente = async () => {
-    if (!devolucion || !buscaCli.nuevo) return;
+    if ((!devolucion && !cambioCli) || !buscaCli.nuevo) return;
     const nombre = buscaCli.nuevo.nombre.trim();
     if (!nombre) { setMsg({ tipo: "error", texto: "Escribe el nombre del cliente." }); return; }
     const { data, error } = await supabase().from("clientes").insert({ nombre, telefono: buscaCli.nuevo.telefono.trim() || null }).select("id, nombre").single();
     if (error) { setMsg({ tipo: "error", texto: mensajeError(error) }); return; }
-    setDevolucion({ ...devolucion, cliente: data as { id: string; nombre: string } });
+    if (cambioCli) await elegirCliente(data as { id: string; nombre: string });
+    else if (devolucion) setDevolucion({ ...devolucion, cliente: data as { id: string; nombre: string } });
     setBuscaCli({ texto: "", lista: [], nuevo: null });
+  };
+  /** Cliente elegido en «Cambiar cliente»: con sus condiciones de crédito para sugerir cómo queda */
+  const elegirCliente = async (c: { id: string; nombre: string }) => {
+    const { data } = await supabase().from("clientes").select("limite_credito, dias_credito").eq("id", c.id).maybeSingle();
+    const d = data as { limite_credito: string; dias_credito: number } | null;
+    const cli = { id: c.id, nombre: c.nombre, limite: Number(d?.limite_credito ?? 0), dias: Number(d?.dias_credito ?? 0) };
+    setCambioCli((x) => x && { cliente: cli, porCobrar: x.porCobrar === "credito" && cli.limite <= 0 ? "pendiente" : x.porCobrar });
+    setBuscaCli({ texto: "", lista: [], nuevo: null });
+  };
+  const guardarCambioCliente = async () => {
+    if (!v || !cambioCli) return;
+    setTrabajando(true);
+    try {
+      const { data, error } = await supabase().rpc("cambiar_cliente_venta", { p: { venta_id: v.id, cliente_id: cambioCli.cliente?.id ?? null, por_cobrar: cambioCli.porCobrar || null } });
+      if (error) throw /cambiar_cliente_venta/.test(error.message) ? new Error("Falta ejecutar la migración 20261219000088_cambiar_cliente_venta.sql en Supabase.") : error;
+      const r = data as { pagos_quitados: string; saldo: string; vencimiento: string | null };
+      setCambioCli(null);
+      setMsg({ tipo: "ok", texto: cambioCli.porCobrar
+        ? `Listo: la nota queda por cobrar ${mxn(r.saldo)}${r.vencimiento ? ` (vence el ${r.vencimiento.split("-").reverse().join("/")})` : ""}.${Number(r.pagos_quitados) > 0 ? ` Se quitaron ${mxn(r.pagos_quitados)} de pagos.` : ""}`
+        : "Cliente cambiado." });
+      await recargar();
+    } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setTrabajando(false); }
   };
 
   const cargarHistorial = async () => {
@@ -333,6 +359,9 @@ export default function DetalleVenta() {
       { texto: "Editar venta", fn: () => { window.location.href = `/ventas/capturar?editar=${v.id}`; }, deshabilitado: !cierre.disponible || !!v.factura_uuid,
         nota: cierre.disponible ? undefined : "Falta ejecutar la migración 20261118000027_ventas_editables.sql" },
       { texto: "Cerrar venta", fn: cerrarVenta, deshabilitado: !cierre.disponible },
+      { texto: "Cambiar cliente / dejar por cobrar", fn: () => { setBuscaCli({ texto: "", lista: [], nuevo: null });
+          setCambioCli({ cliente: null, porCobrar: Number(v.saldo) > 0 ? "" : v.cliente.es_publico_general ? "credito" : "" }); },
+        deshabilitado: !!v.factura_uuid, nota: v.factura_uuid ? "La venta está facturada" : undefined },
     ] : []),
     ...(!cancelada && devProd !== null ? [{ texto: "Devolver productos", fn: () => setDevolucion({ clave: crypto.randomUUID(), cantidades: {}, motivo: "", detalle: "", cliente: null,
         destino: v.cliente.es_publico_general ? "dinero" as const : "saldo_favor" as const, forma: "efectivo" }),
@@ -505,6 +534,10 @@ export default function DetalleVenta() {
                         : h.accion === "devolucion" ? `Registró una devolución de ${mxn(d.importe ?? 0)} (${d.motivo ?? ""})`
                         : h.accion === "cancelar" ? `Canceló la venta${d.motivo ? `: ${d.motivo}` : ""}`
                         : h.accion === "forma_pago" ? `Cambió la forma de un pago de ${mxn(d.importe ?? 0)}: ${FORMAS_PAGO[(h.detalle.antes as { forma?: string } | null)?.forma ?? ""] ?? ""} → ${FORMAS_PAGO[d.forma ?? ""] ?? d.forma}`
+                        : h.accion === "cliente" ? (() => {
+                            const a = (h.detalle.antes ?? {}) as { cliente?: string }; const x = h.detalle as { cliente?: string; por_cobrar?: string; pagos_quitados?: string; saldo?: string };
+                            return `Cambió el cliente: ${a.cliente ?? ""} → ${x.cliente ?? ""}${x.por_cobrar ? ` · quedó por cobrar ${mxn(x.saldo ?? 0)} ${x.por_cobrar === "credito" ? "a crédito" : "con saldo pendiente"}${Number(x.pagos_quitados) > 0 ? ` (se quitaron ${mxn(x.pagos_quitados!)} de pagos)` : ""}` : ""}`;
+                          })()
                         : h.accion === "pago" ? `Registró un pago de ${mxn(d.importe ?? 0)} (${FORMAS_PAGO[d.forma ?? ""] ?? d.forma})`
                         : h.accion === "insert" || h.accion === "crear" ? "Creó la venta" : h.accion;
                       return <li key={i} className="border-b border-[var(--borde)] pb-2"><span className="text-[var(--tenue)]">{fechaMx(h.fecha)} · {h.usuario || "—"}</span><div>{texto}</div></li>;
@@ -693,6 +726,72 @@ export default function DetalleVenta() {
           </div>
         </Ventana>
       )}
+
+      {cambioCli && (() => {
+        const quitables = v.pagos.filter((x) => FORMAS_CAMBIABLES.includes(x.forma)).reduce((a, x) => a + Number(x.importe), 0);
+        const otros = Number(v.pagado) - quitables;   // saldo a favor o anticipo: se quedan
+        const cli = cambioCli.cliente;
+        const sinCliente = !cli && v.cliente.es_publico_general;
+        const radio = (val: "" | "credito" | "pendiente", texto: React.ReactNode, deshab = false) => (
+          <label className={`flex items-start gap-2 ${deshab ? "opacity-50" : ""}`}>
+            <input type="radio" className="mt-1" disabled={deshab} checked={cambioCli.porCobrar === val} onChange={() => setCambioCli({ ...cambioCli, porCobrar: val })} /><span>{texto}</span>
+          </label>);
+        return (
+          <Ventana titulo={`Cambiar cliente de ${folioDe(v)}`} onCerrar={() => setCambioCli(null)}>
+            <p className="text-sm">Cliente actual: <b>{v.cliente.razon_social || v.cliente.nombre}</b></p>
+            <div className="mt-2 rounded border border-[var(--borde)] p-2 flex flex-col gap-2">
+              {cli ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span>Nuevo cliente: <b>{cli.nombre}</b>
+                    <span className="block text-xs text-[var(--tenue)]">{cli.limite > 0 ? `Crédito: ${cli.dias} días, límite ${mxn(cli.limite)}` : "Sin crédito autorizado"}</span></span>
+                  <button className="underline text-xs" onClick={() => setCambioCli({ ...cambioCli, cliente: null })}>Cambiar</button>
+                </div>
+              ) : buscaCli.nuevo ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="text-xs">Nombre *<input className="campo !py-1" autoFocus value={buscaCli.nuevo.nombre} onChange={(e) => setBuscaCli({ ...buscaCli, nuevo: { ...buscaCli.nuevo!, nombre: e.target.value } })} /></label>
+                  <label className="text-xs">Teléfono<input className="campo !py-1" inputMode="tel" value={buscaCli.nuevo.telefono} onChange={(e) => setBuscaCli({ ...buscaCli, nuevo: { ...buscaCli.nuevo!, telefono: e.target.value } })} /></label>
+                  <div className="sm:col-span-2 flex justify-end gap-3 text-sm">
+                    <button className="underline" onClick={() => setBuscaCli({ ...buscaCli, nuevo: null })}>Cancelar</button>
+                    <button className="btn-primario !py-1" onClick={altaCliente}>Dar de alta</button>
+                  </div>
+                </div>
+              ) : (<>
+                <p className="text-xs text-[var(--tenue)]">{v.cliente.es_publico_general ? "Elige al cliente de esta nota o dalo de alta." : "Elige otro cliente si se capturó al que no era (o déjalo así para solo dejarla por cobrar)."}</p>
+                <div className="flex gap-2">
+                  <input className="campo !py-1" autoFocus placeholder="Buscar por nombre o teléfono…" value={buscaCli.texto} onChange={(e) => buscarCliente(e.target.value)} />
+                  <button className="btn-primario !py-1 whitespace-nowrap" onClick={() => setBuscaCli({ ...buscaCli, nuevo: { nombre: buscaCli.texto, telefono: "" } })}>+ Nuevo</button>
+                </div>
+                {buscaCli.lista.length > 0 && (
+                  <ul className="border border-[var(--borde)] rounded max-h-40 overflow-auto">
+                    {buscaCli.lista.map((c) => (
+                      <li key={c.id}><button className="w-full text-left px-2 py-1 hover:bg-[var(--resalte)]" onClick={() => elegirCliente(c)}>
+                        {c.nombre}{c.telefono && <span className="text-xs text-[var(--tenue)]"> · {c.telefono}</span>}</button></li>
+                    ))}
+                  </ul>
+                )}
+              </>)}
+            </div>
+            {quitables > 0 && (
+              <div className="mt-3 flex flex-col gap-1.5">
+                <div className="text-[var(--tenue)]">¿Cómo queda el pago?</div>
+                {radio("", <>Sigue pagada ({mxn(v.pagado)}); solo cambia el cliente</>)}
+                {radio("credito", <>Por cobrar <b>a crédito</b>{cli ? ` (vence a los ${cli.dias} días de la fecha de la venta)` : ""}</>, !!cli && cli.limite <= 0)}
+                {radio("pendiente", <>Por cobrar <b>con saldo pendiente</b> (sin plazo, como contado con abono)</>)}
+                {cambioCli.porCobrar && <p className="mt-1 rounded px-3 py-2 text-xs bg-amber-50 text-amber-900">
+                  Se quitan los pagos registrados ({mxn(quitables)} en efectivo, tarjeta o transferencia) y la nota queda debiendo {mxn(Number(v.total) - Math.max(otros, 0))}.
+                  El corte de caja en curso se ajusta solo. Si el cliente sí dejó algo, regístralo después con «Registrar pago».
+                  No se puede si algún pago ya entró en un corte de caja cerrado.</p>}
+              </div>
+            )}
+            {sinCliente && cambioCli.porCobrar && <p className="text-xs text-[var(--peligro)] mt-2">Para dejarla por cobrar elige o da de alta al cliente.</p>}
+            <div className="flex justify-end gap-3 mt-4">
+              <button className="px-4 py-2 rounded border border-[var(--borde)]" onClick={() => setCambioCli(null)}>Cancelar</button>
+              <button className="btn-primario" disabled={trabajando || (!cli && !cambioCli.porCobrar) || sinCliente || (!!cli && cli.id === v.cliente.id && !cambioCli.porCobrar)}
+                onClick={guardarCambioCliente}>{trabajando ? "Guardando…" : "Guardar"}</button>
+            </div>
+          </Ventana>
+        );
+      })()}
 
       {cambioForma && (
         <Ventana titulo="Cambiar forma de pago" onCerrar={() => setCambioForma(null)}>
