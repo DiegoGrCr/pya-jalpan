@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { traerTodo } from "@/lib/supabase/todo";
 import { fmtImporte } from "@/lib/unidades";
 import { FORMAS_PAGO } from "@/lib/documentoVenta";
 import { EsqueletoTabla } from "@/components/Esqueleto";
@@ -39,17 +40,21 @@ export default function ReporteCobranza() {
     try {
       const sb = supabase();
       // Abonos = pagos registrados después con «Registrar pago» (llevan usuario); los cobrados al vender no son cobranza
-      let q = sb.from("venta_pagos").select("fecha, forma, importe, ventas!inner(id, fecha, estado, cliente_id, sucursal_id, sucursales(codigo), clientes(nombre, razon_social))")
+      const { data, error } = await traerTodo<Pago>(() => {
+        let q = sb.from("venta_pagos").select("fecha, forma, importe, ventas!inner(id, fecha, estado, cliente_id, sucursal_id, sucursales(codigo), clientes(nombre, razon_social))")
         .not("usuario_id", "is", null).eq("ventas.estado", "confirmada")
-        .gte("fecha", `${desde}T00:00:00-06:00`).lte("fecha", `${hasta}T23:59:59.999-06:00`).order("fecha").limit(10000);
-      if (sucursal) q = q.eq("ventas.sucursal_id", sucursal);
-      const { data, error } = await q;
+        .gte("fecha", `${desde}T00:00:00-06:00`).lte("fecha", `${hasta}T23:59:59.999-06:00`).order("fecha").order("id");
+        if (sucursal) q = q.eq("ventas.sucursal_id", sucursal);
+        return q;
+      });
       if (error) throw error;
-      setPagos((data ?? []) as unknown as Pago[]);
-      let c = sb.from("ventas").select("cliente_id, saldo, vencimiento").eq("estado", "confirmada").gt("saldo", 0).limit(10000);
-      if (sucursal) c = c.eq("sucursal_id", sucursal);
-      const { data: cv } = await c;
-      const filas = (cv ?? []) as { cliente_id: string; saldo: string; vencimiento: string | null }[];
+      setPagos(data);
+      const { data: filas, error: eCartera } = await traerTodo<{ cliente_id: string; saldo: string; vencimiento: string | null }>(() => {
+        let c = sb.from("ventas").select("cliente_id, saldo, vencimiento").eq("estado", "confirmada").gt("saldo", 0).order("id");
+        if (sucursal) c = c.eq("sucursal_id", sucursal);
+        return c;
+      });
+      if (eCartera) throw eCartera;
       setCartera({ saldo: filas.reduce((a, x) => a + Number(x.saldo), 0), vencido: filas.filter((x) => x.vencimiento && x.vencimiento < hoy()).reduce((a, x) => a + Number(x.saldo), 0),
         clientes: new Set(filas.map((x) => x.cliente_id)).size });
     } catch (e) { setMsg(mensajeError(e)); } finally { setCargando(false); }

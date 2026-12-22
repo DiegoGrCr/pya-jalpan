@@ -7,6 +7,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { traerTodo } from "@/lib/supabase/todo";
 import { TIPO_VENTA, fmtCantidad, fmtImporte, nombreConCaja, tipoVentaDe } from "@/lib/unidades";
 import { nombresUsuarios } from "@/lib/documentoVenta";
 import EstatusVenta from "@/components/EstatusVenta";
@@ -57,6 +58,7 @@ export default function ReporteVentas() {
   const [abierto, setAbierto] = useState(true);
   const [ventas, setVentas] = useState<Venta[]>([]);
   const [partidas, setPartidas] = useState<Partida[]>([]);
+  const [costos, setCostos] = useState(false);   // permiso «ver_costos»: costo y utilidad
   const [nombres, setNombres] = useState<Record<string, string>>({});
   const [sucursales, setSucursales] = useState<Opcion[]>([]);
   const [almacenes, setAlmacenes] = useState<Opcion[]>([]);
@@ -72,6 +74,7 @@ export default function ReporteVentas() {
   useEffect(() => {
     (async () => {
       const sb = supabase();
+      sb.rpc("tiene_permiso", { p_permiso: "ver_costos" }).then(({ data }: { data: unknown }) => setCostos(data === true));
       const [s, a, c, m] = await Promise.all([
         sb.from("sucursales").select("id, codigo, nombre").order("codigo"),
         sb.from("almacenes").select("id, nombre").order("nombre"),
@@ -91,16 +94,17 @@ export default function ReporteVentas() {
       const sb = supabase();
       const p = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ""));
       const [v, pt] = await Promise.all([
-        sb.rpc("reporte_ventas", { p }),
-        POR_PARTIDA.includes(agrupar) ? sb.rpc("reporte_ventas_partidas", { p }) : Promise.resolve({ data: [], error: null }),
+        traerTodo<Venta>(() => sb.rpc("reporte_ventas", { p }).order("fecha", { ascending: false }).order("id")),
+        POR_PARTIDA.includes(agrupar) ? traerTodo<Partida>(() => sb.rpc("reporte_ventas_partidas", { p }).order("venta_id").order("sku").order("cantidad_base").order("total").order("descuento"))
+          : Promise.resolve({ data: [] as Partida[], error: null }),
       ]);
       for (const r of [v, pt]) if (r.error) {
         if (/reporte_ventas/.test(r.error.message)) throw new Error("Falta ejecutar la migración 20261118000026_reporte_ventas.sql en Supabase.");
         throw r.error;
       }
-      const vs = (v.data ?? []) as Venta[];
+      const vs = v.data;
       setVentas(vs);
-      setPartidas((pt.data ?? []) as Partida[]);
+      setPartidas(pt.data);
       const ids = [...new Set(vs.map((x) => x.vendedor_id ?? "").filter(Boolean))].filter((id) => !nombres[id]);
       if (ids.length) { const nn = await nombresUsuarios(ids); setNombres((x) => ({ ...x, ...nn })); }
     } catch (e) { setMsg(mensajeError(e)); }
@@ -186,12 +190,12 @@ export default function ReporteVentas() {
         ...(porPartida ? [{ header: "Cantidad (unidad base)", key: "cantidad", width: 18 }, { header: "M²", key: "m2", width: 12 }] : []),
         { header: "Subtotal", key: "subtotal", width: 14 }, { header: "Descuento", key: "descuento", width: 14 }, { header: "Total", key: "total", width: 14 },
         ...(porPartida ? [] : [{ header: "Pagos", key: "pagado", width: 14 }, { header: "Saldo", key: "saldo", width: 14 }]),
-        { header: "Costo", key: "costo", width: 14 }, { header: "Utilidad", key: "utilidad", width: 14 }];
+        ...(costos ? [{ header: "Costo", key: "costo", width: 14 }, { header: "Utilidad", key: "utilidad", width: 14 }] : [])];
       for (const g of grupos) ws.addRow({ ...g, ventas: g.ventas.size, m2: Math.round(g.m2 * 100) / 100, utilidad: g.subtotal - g.descuento - g.costo });
     } else {
       ws.columns = [{ header: "#", key: "folio", width: 12 }, { header: "Fecha", key: "fecha", width: 18 }, { header: "Cliente", key: "cliente", width: 32 },
         { header: "Sucursal", key: "sucursal", width: 22 }, { header: "Almacén", key: "almacen", width: 18 }, { header: "Capturó", key: "capturo", width: 20 },
-        { header: "Tipo", key: "tipo", width: 16 }, { header: "Costo", key: "costo", width: 12 }, { header: "Utilidad", key: "utilidad", width: 12 },
+        { header: "Tipo", key: "tipo", width: 16 }, ...(costos ? [{ header: "Costo", key: "costo", width: 12 }, { header: "Utilidad", key: "utilidad", width: 12 }] : []),
         { header: "Subtotal", key: "subtotal", width: 12 }, { header: "Descuento", key: "descuento", width: 12 }, { header: "IVA", key: "iva", width: 10 },
         { header: "Total", key: "total", width: 12 }, { header: "Pagos", key: "pagado", width: 12 }, { header: "Saldo", key: "saldo", width: 12 },
         { header: "Forma de pago", key: "pago", width: 18 }, { header: "Estatus", key: "estatus", width: 12 }, { header: "Orden de compra", key: "orden_compra", width: 16 }, { header: "Comentarios", key: "comentarios", width: 30 }];
@@ -288,7 +292,7 @@ export default function ReporteVentas() {
         <div className="flex flex-wrap gap-x-6 gap-y-1 justify-end text-sm">
           <span>{validas.length} venta{validas.length === 1 ? "" : "s"}{ventas.length !== validas.length ? ` (+${ventas.length - validas.length} canceladas)` : ""}</span>
           <span>Total: <b>{$(tot.total)}</b></span><span>Pagos: <b>{$(tot.pagado)}</b></span><span>Saldo: <b>{$(tot.saldo)}</b></span>
-          <span>Utilidad: <b>{$(tot.subtotal - tot.descuento - tot.costo)}</b></span>
+          {costos && <span>Utilidad: <b>{$(tot.subtotal - tot.descuento - tot.costo)}</b></span>}
         </div>
       )}
 
@@ -304,7 +308,7 @@ export default function ReporteVentas() {
                   {POR_PARTIDA.includes(agrupar) && <><th className="font-normal pr-3 text-right">Cantidad</th><th className="font-normal pr-3 text-right">M²</th></>}
                   <th className="font-normal pr-3 text-right">Subtotal</th><th className="font-normal pr-3 text-right">Descuento</th><th className="font-normal pr-3 text-right">Total</th>
                   {!POR_PARTIDA.includes(agrupar) && <><th className="font-normal pr-3 text-right">Pagos</th><th className="font-normal pr-3 text-right">Saldo</th></>}
-                  <th className="font-normal pr-3 text-right">Costo</th><th className="font-normal pr-2 text-right">Utilidad</th>
+                  {costos && <><th className="font-normal pr-3 text-right">Costo</th><th className="font-normal pr-2 text-right">Utilidad</th></>}
                   </>}
                 </tr>
               </thead>
@@ -319,7 +323,7 @@ export default function ReporteVentas() {
                       {POR_PARTIDA.includes(agrupar) && <><td className="pr-3 text-right">{fmtCantidad(g.cantidad, 2)}</td><td className="pr-3 text-right">{g.m2 ? fmtCantidad(g.m2, 2) : ""}</td></>}
                       <td className="pr-3 text-right">{$(g.subtotal)}</td><td className="pr-3 text-right">{$(g.descuento)}</td><td className="pr-3 text-right font-medium">{$(g.total)}</td>
                       {!POR_PARTIDA.includes(agrupar) && <><td className="pr-3 text-right">{$(g.pagado)}</td><td className="pr-3 text-right">{$(g.saldo)}</td></>}
-                      <td className="pr-3 text-right">{$(g.costo)}</td><td className="pr-2 text-right">{$(g.subtotal - g.descuento - g.costo)}</td>
+                      {costos && <><td className="pr-3 text-right">{$(g.costo)}</td><td className="pr-2 text-right">{$(g.subtotal - g.descuento - g.costo)}</td></>}
                       </>}
                     </tr>
                     {expandido === g.clave && g.detalle.map((v) => (
@@ -327,7 +331,7 @@ export default function ReporteVentas() {
                         <td className="pl-8 py-1"><Link className="underline" href={`/ventas/${v.id}`}>{v.serie} {v.folio}</Link> · {fechaCorta(v.fecha)} · {v.cliente}</td>
                         {agrupar === "forma"
                           ? <><td /><td className="pr-2 text-right">{$((v.formas ?? []).filter((x) => x.forma === g.clave).reduce((a, x) => a + n(x.importe), 0))}</td></>
-                          : <><td /><td /><td /><td className="pr-3 text-right">{$(n(v.total))}</td><td className="pr-3 text-right">{$(n(v.pagado))}</td><td className="pr-3 text-right">{$(n(v.saldo))}</td><td /><td /></>}
+                          : <><td /><td /><td /><td className="pr-3 text-right">{$(n(v.total))}</td><td className="pr-3 text-right">{$(n(v.pagado))}</td><td className="pr-3 text-right">{$(n(v.saldo))}</td>{costos && <><td /><td /></>}</>}
                       </tr>
                     ))}
                   </Fragment>
@@ -339,7 +343,7 @@ export default function ReporteVentas() {
               <thead style={{ color: "var(--acento)" }}>
                 <tr className="text-left border-b border-[var(--borde)]">
                   <th className="font-normal p-2"><button className="hover:underline" onClick={() => setOrden((o) => ({ k: "folio", asc: o.k === "folio" ? !o.asc : false }))}># ⇕</button></th>
-                  <Encabezado k="fecha" t="Fecha" /><Encabezado k="cliente" t="Cliente" /><Encabezado k="costo" t="Costo" der /><Encabezado k="utilidad" t="Utilidad" der />
+                  <Encabezado k="fecha" t="Fecha" /><Encabezado k="cliente" t="Cliente" />{costos && <><Encabezado k="costo" t="Costo" der /><Encabezado k="utilidad" t="Utilidad" der /></>}
                   <Encabezado k="subtotal" t="Subtotal" der /><Encabezado k="descuento" t="Descuento" der /><Encabezado k="iva" t="IVA" der />
                   {conIeps && <Encabezado k="ieps" t="IEPS" der />}
                   <Encabezado k="total" t="Total" der /><Encabezado k="pagado" t="Pagos" der /><Encabezado k="saldo" t="Saldo" der />
@@ -354,8 +358,8 @@ export default function ReporteVentas() {
                       <td className="p-2 whitespace-nowrap">{v.serie} {v.folio}</td>
                       <td className="pr-3 whitespace-nowrap">{fechaCorta(v.fecha)}</td>
                       <td className="pr-3">{v.cliente}</td>
-                      <td className="pr-3 text-right">{$(n(v.costo))}</td>
-                      <td className="pr-3 text-right">{$(n(v.subtotal) - n(v.descuento) - n(v.costo))}</td>
+                      {costos && <><td className="pr-3 text-right">{$(n(v.costo))}</td>
+                      <td className="pr-3 text-right">{$(n(v.subtotal) - n(v.descuento) - n(v.costo))}</td></>}
                       <td className="pr-3 text-right">{$(n(v.subtotal))}</td><td className="pr-3 text-right">{$(n(v.descuento))}</td>
                       <td className="pr-3 text-right">{$(n(v.iva))}</td>{conIeps && <td className="pr-3 text-right">{$(n(v.ieps))}</td>}
                       <td className="pr-3 text-right">{$(n(v.total))}</td><td className="pr-3 text-right">{$(n(v.pagado))}</td><td className="pr-3 text-right">{$(n(v.saldo))}</td>
@@ -369,7 +373,7 @@ export default function ReporteVentas() {
                 })}
                 <tr className="font-semibold">
                   <td className="p-2" colSpan={3}>Totales{ventas.length !== validas.length ? " (sin canceladas)" : ""}</td>
-                  <td className="pr-3 text-right">{$(tot.costo)}</td><td className="pr-3 text-right">{$(tot.subtotal - tot.descuento - tot.costo)}</td>
+                  {costos && <><td className="pr-3 text-right">{$(tot.costo)}</td><td className="pr-3 text-right">{$(tot.subtotal - tot.descuento - tot.costo)}</td></>}
                   <td className="pr-3 text-right">{$(tot.subtotal)}</td><td className="pr-3 text-right">{$(tot.descuento)}</td><td className="pr-3 text-right">{$(tot.iva)}</td>
                   {conIeps && <td className="pr-3 text-right">{$(tot.ieps)}</td>}
                   <td className="pr-3 text-right">{$(tot.total)}</td><td className="pr-3 text-right">{$(tot.pagado)}</td><td className="pr-3 text-right">{$(tot.saldo)}</td><td /><td /><td />

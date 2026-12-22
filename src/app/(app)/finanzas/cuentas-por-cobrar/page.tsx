@@ -7,6 +7,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { traerTodo } from "@/lib/supabase/todo";
 import { fmtImporte } from "@/lib/unidades";
 import { EsqueletoFilas } from "@/components/Esqueleto";
 import { BotonAccion } from "@/components/Iconos";
@@ -54,12 +55,14 @@ export default function CuentasPorCobrar() {
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
-      let q = supabase().from("ventas").select("id, serie, folio, fecha, vencimiento, total, saldo, tipo, cliente_id, clientes(nombre, razon_social, telefono, limite_credito, dias_credito), sucursales(codigo)")
-        .eq("estado", "confirmada").gt("saldo", 0).order("fecha").limit(5000);
-      if (sucursal) q = q.eq("sucursal_id", sucursal);
-      const { data, error } = await q;
+      const { data, error } = await traerTodo<Nota>(() => {
+        let q = supabase().from("ventas").select("id, serie, folio, fecha, vencimiento, total, saldo, tipo, cliente_id, clientes(nombre, razon_social, telefono, limite_credito, dias_credito), sucursales(codigo)")
+        .eq("estado", "confirmada").gt("saldo", 0).order("fecha").order("id");
+        if (sucursal) q = q.eq("sucursal_id", sucursal);
+        return q;
+      });
       if (error) throw error;
-      setNotas((data ?? []) as unknown as Nota[]);
+      setNotas(data);
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setCargando(false); }
   }, [sucursal]);
   useEffect(() => { cargar(); }, [cargar]);

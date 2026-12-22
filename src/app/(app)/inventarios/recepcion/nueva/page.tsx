@@ -14,7 +14,7 @@ import { DialogoProveedor } from "@/components/DialogoProveedor";
 
 interface Unidad { id: string; nombre: string; factor: string; es_base: boolean; orden: number }
 interface Producto {
-  id: string; sku: string; nombre: string; unidad_base: string; ultimo_costo: string; imagen_url: string | null;
+  id: string; sku: string; nombre: string; unidad_base: string; ultimo_costo?: string | null; imagen_url: string | null;
   m2_por_caja: string | null; formato: string | null; unidades_venta: Unidad[];
 }
 interface Renglon { uid: string; producto: Producto; unidadId: string; cantidad: string; costo: string; iva: string }
@@ -71,10 +71,14 @@ export default function NuevaRecepcion() {
     if (!t) { setResultados([]); return; }
     const h = setTimeout(async () => {
       const { data, error } = await supabase().from("productos")
-        .select("id, sku, nombre, unidad_base, ultimo_costo, imagen_url, m2_por_caja, formato, unidades_venta(id, nombre, factor, es_base, orden)")
+        .select("id, sku, nombre, unidad_base, imagen_url, m2_por_caja, formato, unidades_venta(id, nombre, factor, es_base, orden)")
         .eq("activo", true).eq("tipo", "producto").or(`sku.ilike.%${t}%,nombre.ilike.%${t}%,codigo_barras.eq.${t}`).order("sku").limit(20);
       if (error) { setMsg(mensajeError(error)); return; }
-      setResultados((data ?? []) as Producto[]);
+      const ps = (data ?? []) as Producto[];
+      // Último costo, para proponerlo en el renglón (solo con permiso; si falta la 0089 se deja vacío)
+      const c = ps.length ? await supabase().rpc("costos_productos", { p_ids: ps.map((p) => p.id) }) : null;
+      const m = new Map(((c?.data ?? []) as { producto_id: string; ultimo_costo: string | null }[]).map((x) => [x.producto_id, x.ultimo_costo]));
+      setResultados(ps.map((p) => ({ ...p, ultimo_costo: m.get(p.id) ?? null })));
     }, 200);
     return () => clearTimeout(h);
   }, [texto]);

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { traerTodo } from "@/lib/supabase/todo";
 import { fmtImporte } from "@/lib/unidades";
 import { fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
 import { useSoloConsulta } from "@/lib/rol";
@@ -98,15 +99,17 @@ export default function Agenda() {
     setCargando(true);
     try {
       const sb = supabase();
-      let q = sb.from("envios").select("*, clientes(nombre, razon_social), sucursales(codigo)").gte("fecha", rango.d).lte("fecha", rango.h).order("fecha").limit(1000);
-      if (!verTodos) q = q.in("estado", ["programado", "en_ruta"]);
-      if (sucursal) q = q.eq("sucursal_id", sucursal);
-      const { data, error } = await q;
+      const { data, error } = await traerTodo<Envio>(() => {
+        let q = sb.from("envios").select("*, clientes(nombre, razon_social), sucursales(codigo)").gte("fecha", rango.d).lte("fecha", rango.h).order("fecha").order("id");
+        if (!verTodos) q = q.in("estado", ["programado", "en_ruta"]);
+        if (sucursal) q = q.eq("sucursal_id", sucursal);
+        return q;
+      });
       if (error) {
         if (/envios/.test(error.message)) throw new Error("Falta ejecutar la migración 20261123000059_agenda_envios.sql en Supabase.");
         throw error;
       }
-      let es = (data ?? []) as unknown as Envio[];
+      let es = data;
       // Pendientes de programar (0067): de ventas con material para entregar después, sin día todavía
       let pq = sb.from("envios").select("*, clientes(nombre, razon_social), sucursales(codigo)").eq("estado", "por_programar").order("creado_en").limit(300);
       if (sucursal) pq = pq.eq("sucursal_id", sucursal);

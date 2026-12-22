@@ -8,17 +8,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { traerTodo } from "@/lib/supabase/todo";
 import { fmtImporte, nombreConCaja } from "@/lib/unidades";
 import { fechaMx } from "@/lib/documentoVenta";
 import { EsqueletoTabla } from "@/components/Esqueleto";
 import ProductoBuscador, { ProductoSimple, textoBase } from "@/components/ProductoBuscador";
 import { descargarLibro } from "@/lib/rol";
 
-interface Ex { producto_id: string; almacen_id: string; cantidad: string; apartado: string;
-  productos: { sku: string; nombre: string; unidad_base: string; costo_promedio: string | null; m2_por_caja?: string | null; formato?: string | null;
+interface Ex { costo?: number; producto_id: string; almacen_id: string; cantidad: string; apartado: string;
+  productos: { sku: string; nombre: string; unidad_base: string; m2_por_caja?: string | null; formato?: string | null;
     marcas: { nombre: string } | null; categorias: { nombre: string } | null } | null;
   almacenes: { nombre: string; sucursales: { codigo: string } | null } | null }
-interface Mov { id: number; fecha: string; tipo: string; cantidad: string; costo_unitario: string; saldo: string; documento_tipo: string; documento_id: string; nota: string | null; almacen_id: string }
+interface Mov { id: number; fecha: string; tipo: string; cantidad: string; costo_unitario?: string | null; saldo: string; documento_tipo: string; documento_id: string; nota: string | null; almacen_id: string }
 type Grupo = "almacen" | "marca" | "categoria" | "producto";
 const TIPOS: Record<string, string> = { inventario_inicial: "Inventario inicial", entrada: "Recepción", venta: "Venta", cancelacion_venta: "Cancelación de venta",
   devolucion: "Devolución de cliente", ajuste: "Ajuste", traspaso_salida: "Traspaso (sale)", traspaso_entrada: "Traspaso (entra)", cancelacion_traspaso: "Traspaso cancelado",
@@ -57,19 +58,23 @@ export default function ReporteInventarios() {
   const cargarValorizado = useCallback(async () => {
     setCargando(true); setMsg(null);
     try {
-      const sb = supabase(); const todo: Ex[] = [];
-      for (let i = 0; ; i += 1000) {
-        let q = sb.from("existencias").select("producto_id, almacen_id, cantidad, apartado, productos!inner(sku, nombre, unidad_base, costo_promedio, tipo, m2_por_caja, formato, marcas(nombre), categorias(nombre)), almacenes(nombre, sucursales(codigo))")
-          .eq("productos.tipo", "producto").neq("cantidad", 0).range(i, i + 999);
+      const sb = supabase();
+      const { data: todo, error } = await traerTodo<Ex>(() => {
+        let q = sb.from("existencias").select("producto_id, almacen_id, cantidad, apartado, productos!inner(sku, nombre, unidad_base, tipo, m2_por_caja, formato, marcas(nombre), categorias(nombre)), almacenes(nombre, sucursales(codigo))")
+          .eq("productos.tipo", "producto").neq("cantidad", 0).order("producto_id").order("almacen_id");
         if (almacen) q = q.eq("almacen_id", almacen);
-        const { data, error } = await q;
-        if (error) throw error;
-        todo.push(...((data ?? []) as unknown as Ex[]));
-        if (!data || data.length < 1000) break;
+        return q;
+      });
+      if (error) throw error;
+      if (costos) {
+        const c = await traerTodo<{ producto_id: string; costo_promedio: string | null }>(() => sb.rpc("costos_productos", {}).order("producto_id"));
+        if (c.error) setMsg("Para ver los costos falta ejecutar la migración 20261222000089_cancelar_cortadas_costos.sql en Supabase.");
+        const m = new Map(c.data.map((x) => [x.producto_id, Number(x.costo_promedio ?? 0)]));
+        for (const x of todo) x.costo = m.get(x.producto_id) ?? 0;
       }
       setEx(todo);
     } catch (e) { setMsg(mensajeError(e)); } finally { setCargando(false); }
-  }, [almacen]);
+  }, [almacen, costos]);
   useEffect(() => { if (pestana === "valorizado") cargarValorizado(); }, [pestana, cargarValorizado]);
 
   const grupos = useMemo(() => {
@@ -81,7 +86,7 @@ export default function ReporteInventarios() {
       const g = m.get(k) ?? { nombre, productos: new Set<string>(), cantidad: 0, valor: 0, negativos: 0, unidad: p.unidad_base };
       const c = Number(e.cantidad);
       g.productos.add(e.producto_id); g.cantidad += c;
-      if (c > 0) g.valor += c * Number(p.costo_promedio ?? 0); else g.negativos += 1;
+      if (c > 0) g.valor += c * (e.costo ?? 0); else g.negativos += 1;
       m.set(k, g);
     }
     return [...m.values()].sort((a, b) => b.valor - a.valor || a.nombre.localeCompare(b.nombre));
@@ -93,14 +98,22 @@ export default function ReporteInventarios() {
     if (!prod) return;
     setCargando(true); setMsg(null);
     try {
-      let q = supabase().from("movimientos").select("id, fecha, tipo, cantidad, costo_unitario, saldo, documento_tipo, documento_id, nota, almacen_id")
-        .eq("producto_id", prod.id).gte("fecha", `${desde}T00:00:00-06:00`).lte("fecha", `${hasta}T23:59:59.999-06:00`).order("fecha").order("id").limit(5000);
-      if (kAlm) q = q.eq("almacen_id", kAlm);
-      const { data, error } = await q;
+      const { data, error } = await traerTodo<Mov>(() => {
+        let q = supabase().from("movimientos").select("id, fecha, tipo, cantidad, saldo, documento_tipo, documento_id, nota, almacen_id")
+          .eq("producto_id", prod.id).gte("fecha", `${desde}T00:00:00-06:00`).lte("fecha", `${hasta}T23:59:59.999-06:00`).order("fecha").order("id");
+        if (kAlm) q = q.eq("almacen_id", kAlm);
+        return q;
+      });
       if (error) throw error;
-      setMovs((data ?? []) as Mov[]);
+      if (costos) {
+        const c = await traerTodo<{ id: number; costo_unitario: string }>(() => supabase().rpc("costos_movimientos", { p_producto: prod.id }).order("id"));
+        if (c.error) setMsg("Para ver los costos falta ejecutar la migración 20261222000089_cancelar_cortadas_costos.sql en Supabase.");
+        const m = new Map(c.data.map((x) => [x.id, x.costo_unitario]));
+        for (const x of data) x.costo_unitario = m.get(x.id) ?? null;
+      }
+      setMovs(data);
     } catch (e) { setMsg(mensajeError(e)); } finally { setCargando(false); }
-  }, [prod, kAlm, desde, hasta]);
+  }, [prod, kAlm, desde, hasta, costos]);
   useEffect(() => { if (pestana === "kardex") cargarKardex(); }, [pestana, cargarKardex]);
 
   const excel = async () => {
@@ -123,7 +136,7 @@ export default function ReporteInventarios() {
       ws.addRow([]);
       const h = ws.addRow(["Fecha", "Almacén", "Movimiento", "Nota", "Entrada", "Salida", "Saldo", ...(costos ? ["Costo unit."] : [])]);
       h.eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } }; });
-      for (const m of movs) { const c = Number(m.cantidad); const r = ws.addRow([new Date(m.fecha), nomAlm(m.almacen_id), TIPOS[m.tipo] ?? m.tipo, m.nota ?? "", c > 0 ? red(c) : null, c < 0 ? red(-c) : null, red(Number(m.saldo)), ...(costos ? [Number(m.costo_unitario)] : [])]); r.getCell(1).numFmt = "dd/mm/yyyy hh:mm"; }
+      for (const m of movs) { const c = Number(m.cantidad); const r = ws.addRow([new Date(m.fecha), nomAlm(m.almacen_id), TIPOS[m.tipo] ?? m.tipo, m.nota ?? "", c > 0 ? red(c) : null, c < 0 ? red(-c) : null, red(Number(m.saldo)), ...(costos ? [m.costo_unitario == null ? null : Number(m.costo_unitario)] : [])]); r.getCell(1).numFmt = "dd/mm/yyyy hh:mm"; }
       ws.columns.forEach((c, i) => { c.width = [17, 24, 22, 30, 11, 11, 11, 12][i]; });
     }
     await descargarLibro(wb, pestana === "valorizado" ? `inventario-${hoy()}.xlsx` : `kardex-${prod?.sku ?? ""}-${desde}-a-${hasta}.xlsx`);

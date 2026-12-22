@@ -95,7 +95,7 @@ export default function ListaVentas() {
     try {
       const { q } = await filtrar(supabase().from("ventas")
         .select("id, serie, folio, fecha, tipo, estado, subtotal, descuento, iva, ieps, total, saldo, vencimiento, vendedor_id, cerrada, sucursales(codigo, nombre), almacenes(nombre), clientes(nombre, razon_social), venta_partidas(cantidad, cantidad_entregada)", { count: "exact" })
-        .order("fecha", { ascending: false }).range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1));
+        .order("fecha", { ascending: false }).order("id").range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1));
       const { data, error, count } = await q;
       if (error) {
         if (/cerrada/.test(error.message)) throw new Error("Falta ejecutar la migración 20261118000027_ventas_editables.sql en Supabase.");
@@ -122,11 +122,15 @@ export default function ListaVentas() {
   const elegirAbiertas = async () => {
     setMsg(null); setOk(null);
     try {
-      const { q } = await filtrar(supabase().from("ventas").select("id, estado, saldo, cerrada, venta_partidas(cantidad, cantidad_entregada)")
-        .order("fecha", { ascending: false }).limit(2000));
-      const { data, error } = await q.eq("estado", "confirmada").eq("cerrada", false);
-      if (error) throw error;
-      let f = (data ?? []) as unknown as Fila[];
+      let f: Fila[] = [];
+      for (let i = 0; ; i += 1000) {   // la base entrega máximo 1,000 por consulta
+        const { q } = await filtrar(supabase().from("ventas").select("id, estado, saldo, cerrada, venta_partidas(cantidad, cantidad_entregada)")
+          .order("fecha", { ascending: false }).order("id").range(i, i + 999));
+        const { data, error } = await q.eq("estado", "confirmada").eq("cerrada", false);
+        if (error) throw error;
+        f = f.concat((data ?? []) as unknown as Fila[]);
+        if ((data ?? []).length < 1000) break;
+      }
       if (estatus === "pendiente_entrega") f = f.filter(porEntregar);
       setMarcadas((m) => { const n = new Map(m); for (const x of f) n.set(x.id, marca(x)); return n; });
       setOk(f.length ? `Se eligieron ${f.length} venta${f.length === 1 ? "" : "s"} abierta${f.length === 1 ? "" : "s"} con estos filtros.` : "No hay ventas abiertas con estos filtros.");

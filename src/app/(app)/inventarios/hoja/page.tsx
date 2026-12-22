@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { traerTodo } from "@/lib/supabase/todo";
 import { useSoloConsulta, descargarLibro } from "@/lib/rol";
 import { sucursalPredeterminada } from "@/lib/usuarios";
 import { fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
@@ -79,9 +80,9 @@ export default function HojaBodega() {
     if (!almacen) return;
     if (!silencioso) setCargando(true);
     try {
-      const { data, error } = await supabase().rpc("hoja_bodega", { p_almacen: almacen });
+      const { data, error } = await traerTodo<FilaHoja>(() => supabase().rpc("hoja_bodega", { p_almacen: almacen }));
       if (error) throw /hoja_bodega/.test(error.message) ? new Error(MIGRACION) : error;
-      setFilas(((data ?? []) as FilaHoja[]).map((x) => ({ ...x, existencia: n(x.existencia), apartado: n(x.apartado) })));
+      setFilas(data.map((x) => ({ ...x, existencia: n(x.existencia), apartado: n(x.apartado) })));
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setCargando(false); }
   }, [almacen]);
 
@@ -253,9 +254,9 @@ export default function HojaBodega() {
       const nuevos = [...prods.entries()].filter(([s, p]) => p.tipo === "producto" && !enHoja.has(s)).map(([, p]) => p.id);
       let agregados = 0;
       for (let i = 0; i < nuevos.length; i += 500) agregados += await agregar(nuevos.slice(i, i + 500));
-      const { data, error } = await sb.rpc("hoja_bodega", { p_almacen: almacen });
+      const { data, error } = await traerTodo<FilaHoja>(() => sb.rpc("hoja_bodega", { p_almacen: almacen }));
       if (error) throw error;
-      const frescas = ((data ?? []) as FilaHoja[]).map((x) => ({ ...x, existencia: n(x.existencia), apartado: n(x.apartado) }));
+      const frescas = data.map((x) => ({ ...x, existencia: n(x.existencia), apartado: n(x.apartado) }));
       setFilas(frescas);
       const porSku = new Map(frescas.map((x) => [x.sku.toUpperCase(), x]));
       const nuevasEd: Record<string, Edicion> = {};

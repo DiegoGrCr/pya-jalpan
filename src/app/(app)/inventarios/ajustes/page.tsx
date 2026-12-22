@@ -8,6 +8,7 @@
  */
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { traerTodo } from "@/lib/supabase/todo";
 import { nombreConCaja } from "@/lib/unidades";
 import { fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
 import { EsqueletoFilas } from "@/components/Esqueleto";
@@ -87,19 +88,19 @@ export default function AjustesConteo() {
     setTrabajando(true); setMsg(null);
     try {
       const sb = supabase();
-      const consulta = (extra: string) => {
+      const consulta = (extra: string) => traerTodo<Omit<ProductoSimple, "unidades"> & { unidades_venta: UnidadSimple[] }>(() => {
         let q = sb.from("productos").select(`id, sku, nombre, unidad_base, permite_fraccion, tipo${extra}, unidades_venta(id, nombre, factor, es_base, orden)`)
-          .eq("activo", true).eq("tipo", "producto").order("sku").limit(1000);
+          .eq("activo", true).eq("tipo", "producto").order("sku").order("id");
         if (ct.marca) q = q.eq("marca_id", ct.marca);
         if (ct.categoria) q = q.eq("categoria_id", ct.categoria);
         const t = ct.texto.trim().replace(/[%,()]/g, "");
         if (t) q = q.or(`sku.ilike.%${t}%,nombre.ilike.%${t}%`);
         return q;
-      };
+      });
       let { data, error } = await consulta(", m2_por_caja, piezas_por_caja, formato");
       if (error) ({ data, error } = await consulta(""));
       if (error) throw error;
-      const prods = ((data ?? []) as unknown as (Omit<ProductoSimple, "unidades"> & { unidades_venta: UnidadSimple[] })[]).map(({ unidades_venta, ...p }) => ({
+      const prods = data.map(({ unidades_venta, ...p }) => ({
         ...p, m2_por_caja: p.m2_por_caja ?? null, piezas_por_caja: p.piezas_por_caja ?? null, formato: p.formato ?? null,
         unidades: unidades_venta.map((u) => ({ ...u, factor: Number(u.factor) })).sort((a, b) => a.orden - b.orden) }));
       const ex = new Map<string, number>();

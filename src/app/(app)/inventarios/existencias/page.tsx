@@ -110,7 +110,12 @@ export default function Existencias() {
 
   const exportar = async () => {
     try {
-      const todas = await consulta(5000, 0);
+      const todas: Fila[] = [];
+      for (let i = 0; ; i += 1000) {   // la base entrega máximo 1,000 por consulta
+        const parte = await consulta(1000, i);
+        todas.push(...parte);
+        if (parte.length < 1000) break;
+      }
       const ExcelJS = (await import("exceljs")).default;
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet("Existencias");

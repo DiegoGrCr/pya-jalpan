@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 const PORT = Number(process.env.TEST_PG_PORT ?? 54329);
-const DATA_DIR = join(process.cwd(), ".pgdata-test");
+const DATA_DIR = join(process.cwd(), process.env.TEST_PG_PORT ? `.pgdata-test-${PORT}` : ".pgdata-test");   // con otro puerto se pueden correr partes a la vez (vitest --shard)
 const MIGRATIONS = join(process.cwd(), "supabase", "migrations");
 
 let pg: EmbeddedPostgres | null = null;

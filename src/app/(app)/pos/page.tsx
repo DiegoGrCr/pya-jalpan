@@ -25,7 +25,8 @@ interface Linea {
   entregarAhora: boolean;
 }
 interface Pago { forma: "efectivo" | "tarjeta_debito" | "tarjeta_credito" | "transferencia"; importe: string; referencia: string }
-interface Carrito { idempotencyKey: string; lineas: Linea[]; clienteId: string | null; tipo: "contado" | "credito"; cotizacionId: string | null }
+interface Carrito { idempotencyKey: string; lineas: Linea[]; clienteId: string | null; clienteNombre?: string; tipo: "contado" | "credito"; cotizacionId: string | null }
+interface ClientePos { id: string; nombre: string; rfc: string | null }
 
 interface FilaUnidad { id: string; nombre: string; factor: string; es_base: boolean; orden: number; precios?: { precio: string; lista_id: string }[] }
 interface FilaProducto extends Omit<ProductoVenta, "unidades"> { unidades_venta: FilaUnidad[] }
@@ -56,6 +57,44 @@ export default function PuntoDeVenta() {
   const [ctx, setCtx] = useState<{ sucursalId: string; almacenId: string; listaId: string; incluyeImpuestos: boolean } | null>(null);
   const [existencias, setExistencias] = useState<Record<string, number>>({});
   const buscarRef = useRef<HTMLInputElement>(null);
+  // Cliente: siempre se elige (también «Público en general»), para que no se quede así por descuido
+  const [publico, setPublico] = useState<ClientePos | null>(null);
+  const [textoCliente, setTextoCliente] = useState("");
+  const [clientes, setClientes] = useState<ClientePos[]>([]);
+  const [nuevoCliente, setNuevoCliente] = useState<{ nombre: string; telefono: string } | null>(null);
+  const clienteRef = useRef<HTMLInputElement>(null);
+  const elegirCliente = (c: ClientePos | null) => {
+    setCarrito((v) => ({ ...v, clienteId: c?.id ?? null, clienteNombre: c?.nombre }));
+    setTextoCliente(""); setClientes([]); setNuevoCliente(null); setError(null);
+  };
+  const pedirCobro = useCallback(() => {
+    if (!carrito.lineas.length) return;
+    if (!carrito.clienteId) { setError("Elige el cliente para cobrar (o «Público en general»)."); clienteRef.current?.focus(); return; }
+    setCobrando(true);
+  }, [carrito.lineas.length, carrito.clienteId]);
+
+  useEffect(() => {
+    supabase().from("clientes").select("id, nombre, rfc").eq("es_publico_general", true).maybeSingle()
+      .then(({ data }: { data: unknown }) => setPublico(data as ClientePos | null));
+  }, []);
+  useEffect(() => {
+    const t = textoCliente.trim().replace(/[%,()]/g, "");
+    if (t.length < 2) { setClientes([]); return; }
+    const h = setTimeout(async () => {
+      const { data } = await supabase().from("clientes").select("id, nombre, rfc").eq("activo", true)
+        .or(`nombre.ilike.%${t}%,rfc.ilike.%${t}%,razon_social.ilike.%${t}%`).order("nombre").limit(10);
+      setClientes((data ?? []) as ClientePos[]);
+    }, 200);
+    return () => clearTimeout(h);
+  }, [textoCliente]);
+  const crearCliente = async () => {
+    const nombre = nuevoCliente?.nombre.trim();
+    if (!nuevoCliente || !nombre) { setError("Escribe el nombre del cliente."); return; }
+    const { data, error } = await supabase().from("clientes")
+      .insert({ nombre, telefono: nuevoCliente.telefono.trim() || null, sucursal_id: ctx?.sucursalId ?? null }).select("id, nombre, rfc").single();
+    if (error) { setError(mensajeError(error)); return; }
+    elegirCliente(data as ClientePos);
+  };
 
   // Carrito persistente en este equipo
   useEffect(() => { setCarrito(leerCarrito()); }, []);
@@ -94,12 +133,12 @@ export default function PuntoDeVenta() {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key === "F2") { e.preventDefault(); buscarRef.current?.focus(); }
-      if (e.key === "F8") { e.preventDefault(); if (carrito.lineas.length) setCobrando(true); }
-      if (e.key === "Escape") { setCobrando(false); setResultados([]); }
+      if (e.key === "F8") { e.preventDefault(); pedirCobro(); }
+      if (e.key === "Escape") { setCobrando(false); setResultados([]); setClientes([]); }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [carrito.lineas.length]);
+  }, [pedirCobro]);
 
   const precioDe = useCallback((u: UnidadVenta & { precios?: { precio: string; lista_id: string }[] }) =>
     u.precios?.find((p) => p.lista_id === ctx?.listaId)?.precio ?? null, [ctx]);
@@ -178,7 +217,7 @@ export default function PuntoDeVenta() {
   const lineasInvalidas = carrito.lineas.filter((l) => !cantidadValida(l.cantidad || 0, l.producto.permite_fraccion, l.producto.unidades.find((x) => x.id === l.unidadId)?.factor ?? 1) || !(Number(l.precio) > 0));
 
   const confirmar = async () => {
-    if (!ctx || enviando) return;
+    if (!ctx || enviando || !carrito.clienteId) return;
     setEnviando(true); setError(null);
     try {
       const { data, error } = await supabase().rpc("confirmar_venta", {
@@ -222,8 +261,41 @@ export default function PuntoDeVenta() {
         </div>
       )}
 
-      <header className="flex items-center gap-3">
+      <header className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-xl font-semibold">Punto de venta</h1>
+        <div className="relative w-full md:w-96">
+          {carrito.clienteId ? (
+            <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 bg-[var(--panel)]">
+              <span>Cliente: <b>{carrito.clienteNombre ?? "—"}</b></span>
+              <button type="button" className="text-sm underline" onClick={() => elegirCliente(null)}>Cambiar</button>
+            </div>
+          ) : (
+            <>
+              <div className="flex gap-2 items-center">
+                <input ref={clienteRef} value={textoCliente} onChange={(e) => setTextoCliente(e.target.value)} placeholder="Buscar cliente *"
+                  onKeyDown={(e) => { if (e.key === "Enter" && clientes[0]) elegirCliente(clientes[0]); }}
+                  className="flex-1 rounded-md border border-dashed px-3 py-2 bg-[var(--panel)]" style={{ borderColor: "var(--peligro)" }} />
+                <button type="button" className="text-sm underline whitespace-nowrap" onClick={() => setNuevoCliente(nuevoCliente ? null : { nombre: textoCliente, telefono: "" })}>+ Nuevo</button>
+              </div>
+              {publico && <button type="button" className="mt-1 text-xs underline" onClick={() => elegirCliente(publico)}>Público en general</button>}
+              {clientes.length > 0 && !nuevoCliente && (
+                <ul className="absolute z-20 top-full w-full rounded-md border bg-[var(--panel)] shadow max-h-60 overflow-auto">
+                  {clientes.map((c) => <li key={c.id} className="px-3 py-2 hover:bg-[var(--resalte)] cursor-pointer text-sm" onClick={() => elegirCliente(c)}>{c.nombre}{c.rfc ? ` · ${c.rfc}` : ""}</li>)}
+                </ul>
+              )}
+              {nuevoCliente && (
+                <div className="mt-2 p-2 border rounded flex flex-col gap-2 text-sm bg-[var(--panel)]">
+                  <input className="campo" placeholder="Nombre *" autoFocus value={nuevoCliente.nombre} onChange={(e) => setNuevoCliente({ ...nuevoCliente, nombre: e.target.value })} />
+                  <input className="campo" placeholder="Teléfono" inputMode="tel" value={nuevoCliente.telefono} onChange={(e) => setNuevoCliente({ ...nuevoCliente, telefono: e.target.value })} />
+                  <div className="flex justify-end gap-3">
+                    <button type="button" className="underline" onClick={() => setNuevoCliente(null)}>Cancelar</button>
+                    <button type="button" className="btn-primario" onClick={crearCliente}>Dar de alta</button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </header>
 
       <div className="relative">
@@ -306,7 +378,7 @@ export default function PuntoDeVenta() {
           <div className="text-sm opacity-80">Subtotal {mxn(subtotal)} · Impuestos {mxn(impuestos)}</div>
           <div className="text-3xl font-bold">{mxn(total)}</div>
           {carrito.lineas.some((l) => !(Number(l.precio) > 0)) && <div className="text-sm text-amber-300">Hay productos sin precio: escríbelo para cobrar.</div>}
-          <button disabled={!carrito.lineas.length || lineasInvalidas.length > 0} onClick={() => setCobrando(true)}
+          <button disabled={!carrito.lineas.length || lineasInvalidas.length > 0} onClick={pedirCobro}
             className="mt-2 rounded-md bg-emerald-600 text-white px-6 py-2 text-lg disabled:opacity-40" title="F8">Cobrar</button>
         </div>
       </footer>
@@ -315,6 +387,7 @@ export default function PuntoDeVenta() {
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal>
           <div className="bg-[var(--panel)] rounded-lg p-5 w-full max-w-lg flex flex-col gap-3">
             <h2 className="text-lg font-semibold">Cobro · {mxn(total)}</h2>
+            <div className="text-sm">Cliente: <b>{carrito.clienteNombre}</b></div>
             {pagos.map((p, i) => (
               <div key={i} className="flex gap-2">
                 <select value={p.forma} onChange={(e) => setPagos((ps) => ps.map((x, j) => (j === i ? { ...x, forma: e.target.value as Pago["forma"] } : x)))} className="border rounded px-2 bg-[var(--panel)]">
@@ -332,7 +405,7 @@ export default function PuntoDeVenta() {
             <div className="flex justify-between text-lg"><span>Cambio</span><b>{mxn(cambio)}</b></div>
             <div className="flex justify-end gap-2">
               <button onClick={() => setCobrando(false)} className="px-4 py-2" title="Esc">Cancelar</button>
-              <button disabled={enviando || !enLinea || (carrito.tipo === "contado" && pagado.lt(total))} onClick={confirmar}
+              <button disabled={enviando || !enLinea || !carrito.clienteId || (carrito.tipo === "contado" && pagado.lt(total))} onClick={confirmar}
                 className="rounded-md bg-emerald-600 text-white px-5 py-2 disabled:opacity-40">{enviando ? "Confirmando…" : "Confirmar venta"}</button>
             </div>
           </div>

@@ -32,7 +32,7 @@ export default function DetalleVenta() {
   // Estado de cierre y ediciones (0027); si falta la migración se asume abierta y sin edición
   const [cierre, setCierre] = useState<{ cerrada: boolean; ediciones: number; disponible: boolean; conAbono?: boolean }>({ cerrada: false, ediciones: 0, disponible: false });
   const [historial, setHistorial] = useState<{ fecha: string; accion: string; usuario: string; detalle: Record<string, unknown> }[] | null>(null);
-  const [devoluciones, setDevoluciones] = useState<{ fecha: string; forma: string; importe: string }[]>([]);
+  const [devoluciones, setDevoluciones] = useState<{ fecha: string; forma: string; importe: string; motivo: string | null }[]>([]);
   // Devolución de productos (0038)
   type DevProd = { id: string; fecha: string; destino: string; forma: string | null; importe: string; motivo: string; partidas: { producto: string; unidad: string; cantidad: number; importe: number }[] };
   const [devProd, setDevProd] = useState<DevProd[] | null>(null);
@@ -51,7 +51,9 @@ export default function DetalleVenta() {
   // Reglas de devolución (0051): permiso para devolver en efectivo lo pagado con tarjeta
   const [reglasDev, setReglasDev] = useState<{ activas: boolean; puedeEfectivo: boolean }>({ activas: false, puedeEfectivo: false });
   const [buscaCli, setBuscaCli] = useState<{ texto: string; lista: { id: string; nombre: string; telefono: string | null }[]; nuevo: { nombre: string; telefono: string } | null }>({ texto: "", lista: [], nuevo: null });
-  const [cancelacion, setCancelacion] = useState<{ motivo: string; detalle: string } | null>(null);
+  const [cancelacion, setCancelacion] = useState<{ motivo: string; detalle: string; devolver: "" | "si" | "no" } | null>(null);
+  // Dinero de esta venta que ya está en cortes de caja cerrados (0089); null = consultando
+  const [cortado, setCortado] = useState<{ forma: string; importe: string }[] | null>(null);
   const [pago, setPago] = useState<{ clave: string; forma: string; importe: string; referencia: string; comentarios: string } | null>(null);
   // Corregir la forma de un pago ya registrado (0074)
   const [cambioForma, setCambioForma] = useState<{ id: string; antes: string; forma: string; referencia: string; importe: string } | null>(null);
@@ -73,7 +75,7 @@ export default function DetalleVenta() {
       const sb = supabase();
       const [ex, dv, dp, rg] = await Promise.all([
         sb.from("ventas").select("cerrada, ediciones, con_abono").eq("id", id).maybeSingle(),
-        sb.from("venta_devoluciones").select("fecha, forma, importe").eq("venta_id", id).order("fecha"),
+        sb.from("venta_devoluciones").select("fecha, forma, importe, motivo").eq("venta_id", id).order("fecha"),
         sb.from("devoluciones_producto").select("id, fecha, destino, forma, importe, motivo, partidas").eq("venta_id", id).order("fecha"),
         sb.from("venta_partidas").select("id, renglon, cantidad_entregada, cantidad_devuelta, factor, productos(unidades_venta(nombre, factor))").eq("venta_id", id),
       ]);
@@ -92,7 +94,7 @@ export default function DetalleVenta() {
       }));
       const d = ex.data as { cerrada: boolean; ediciones: number; con_abono: boolean } | null;
       setCierre(ex.error || !d ? { cerrada: false, ediciones: 0, disponible: false } : { cerrada: d.cerrada, ediciones: d.ediciones, conAbono: d.con_abono, disponible: true });
-      setDevoluciones(dv.error ? [] : (dv.data ?? []) as { fecha: string; forma: string; importe: string }[]);
+      setDevoluciones(dv.error ? [] : (dv.data ?? []) as typeof devoluciones);
       setHistorial(null);
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setCargando(false); }
   }, [id]);
@@ -284,13 +286,18 @@ export default function DetalleVenta() {
   };
 
   const MOTIVOS = ["Error en la captura", "El cliente ya no la quiere", "Devolución de material", "Se capturó dos veces", "Otro"];
+  const abrirCancelacion = async () => {
+    setCortado(null); setCancelacion({ motivo: "", detalle: "", devolver: "" });
+    const { data, error } = await supabase().rpc("pagos_cortados", { p_venta: id });
+    setCortado(error ? [] : (data ?? []) as { forma: string; importe: string }[]);   // sin la 0089 se cancela como antes
+  };
   const confirmarCancelacion = async () => {
     if (!v || !cancelacion) return;
     const motivo = [cancelacion.motivo, cancelacion.detalle.trim()].filter(Boolean).join(": ");
     if (!cancelacion.motivo || (cancelacion.motivo === "Otro" && !cancelacion.detalle.trim())) { setMsg({ tipo: "error", texto: "Indica el motivo de la cancelación." }); return; }
     setTrabajando(true);
     try {
-      const { error } = await supabase().rpc("cancelar_venta", { p_venta: v.id, p_motivo: motivo });
+      const { error } = await supabase().rpc("cancelar_venta", { p_venta: v.id, p_motivo: motivo, ...(cortado?.length ? { p_devolver: cancelacion.devolver === "si" } : {}) });
       if (error) throw error;
       setCancelacion(null);
       setMsg({ tipo: "ok", texto: `Venta ${folioDe(v)} cancelada.` });
@@ -379,7 +386,7 @@ export default function DetalleVenta() {
     { texto: "Descargar imagen (PNG)", fn: () => imagen("descargar") },
     { texto: "Compartir", fn: compartir },
     { texto: "Emitir factura (CFDI)", deshabilitado: true, nota: "Disponible cuando se configure la facturación" },
-    ...(!cancelada ? [{ texto: "Cancelar venta", fn: () => setCancelacion({ motivo: "", detalle: "" }), deshabilitado: !!v.factura_uuid, peligro: true }] : []),
+    ...(!cancelada ? [{ texto: "Cancelar venta", fn: abrirCancelacion, deshabilitado: !!v.factura_uuid, peligro: true }] : []),
   ];
   const Dato = ({ k, children }: { k: string; children: React.ReactNode }) => (
     <div className="py-0.5"><span className="font-medium">{k}:</span> <span className="text-[var(--tenue)]">{children}</span></div>
@@ -559,7 +566,7 @@ export default function DetalleVenta() {
                 )) : null}
                 {devoluciones.map((d, i) => (
                   <tr key={`d${i}`} className="border-b border-[var(--borde)] text-[var(--peligro)]">
-                    <td className="py-1.5 pr-3 whitespace-nowrap">{fechaMx(d.fecha)}</td><td className="pr-3">Devolución · {FORMAS_PAGO[d.forma] ?? d.forma}</td><td className="pr-3">Por edición de la venta</td><td className="text-right">−{fmtImporte(d.importe)}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{fechaMx(d.fecha)}</td><td className="pr-3">Devolución · {FORMAS_PAGO[d.forma] ?? d.forma}</td><td className="pr-3">{d.motivo || "Por edición de la venta"}</td><td className="text-right">−{fmtImporte(d.importe)}</td>
                   </tr>
                 ))}
                 {!v.pagos.length && !devoluciones.length ? <tr><td colSpan={4} className="py-3 text-[var(--tenue)]">Sin pagos registrados{v.tipo === "credito" ? " (venta a crédito)" : ""}.</td></tr> : null}
@@ -858,10 +865,20 @@ export default function DetalleVenta() {
           <label className="block mt-3">Detalle {cancelacion.motivo === "Otro" ? "*" : "(opcional)"}
             <textarea className="campo h-16" value={cancelacion.detalle} onChange={(e) => setCancelacion({ ...cancelacion, detalle: e.target.value })} />
           </label>
+          {!!cortado?.length && (
+            <fieldset className="mt-3 rounded border border-[var(--borde)] px-3 py-2">
+              <legend className="px-1 font-semibold">¿Se le regresó el dinero al cliente? *</legend>
+              <p className="text-sm text-[var(--tenue)]">Su pago ({cortado.map((x) => `${FORMAS_PAGO[x.forma] ?? x.forma} $${fmtImporte(x.importe)}`).join(" + ")}) ya está en un corte de caja cerrado. Ese corte no se modifica.</p>
+              <label className="flex gap-2 items-start mt-2"><input type="radio" name="devolver" className="mt-1" checked={cancelacion.devolver === "si"} onChange={() => setCancelacion({ ...cancelacion, devolver: "si" })} />
+                <span>Sí: sale de la caja y se resta en el corte de esta semana.</span></label>
+              <label className="flex gap-2 items-start mt-1"><input type="radio" name="devolver" className="mt-1" checked={cancelacion.devolver === "no"} onChange={() => setCancelacion({ ...cancelacion, devolver: "no" })} />
+                <span>No salió dinero (por ejemplo, la nota se capturó dos veces): la caja no cambia.</span></label>
+            </fieldset>
+          )}
           <div className="flex justify-end gap-3 mt-4">
             <button className="px-4 py-2 rounded border border-[var(--borde)]" onClick={() => setCancelacion(null)}>Cerrar</button>
             <button className="px-4 py-2 rounded text-white disabled:opacity-50" style={{ background: "var(--peligro)" }}
-              disabled={trabajando || !cancelacion.motivo} onClick={confirmarCancelacion}>{trabajando ? "Cancelando…" : "Cancelar venta"}</button>
+              disabled={trabajando || !cancelacion.motivo || !cortado || (cortado.length > 0 && !cancelacion.devolver)} onClick={confirmarCancelacion}>{trabajando ? "Cancelando…" : "Cancelar venta"}</button>
           </div>
         </Ventana>
       )}

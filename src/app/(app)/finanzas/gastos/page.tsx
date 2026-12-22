@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { traerTodo } from "@/lib/supabase/todo";
 import { sucursalPredeterminada } from "@/lib/usuarios";
 import { fmtImporte } from "@/lib/unidades";
 import { FORMAS_PAGO, fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
@@ -67,10 +68,10 @@ export default function Gastos() {
   const cargar = useCallback(async () => {
     setCargando(true); setMsg(null);
     try {
-      const sel = (extra: string) => {
+      const sel = (extra: string) => traerTodo<Fila>(() => {
         let q = supabase().from("retiros_caja")
         .select(`id, fecha, importe, concepto, categoria, forma, proveedor, usuario_id, cancelado, corte_id, sucursal_id, sucursales(codigo, nombre)${extra}`)
-        .eq("tipo", "gasto").eq("cancelado", false).order("fecha", { ascending: false }).limit(1000);
+        .eq("tipo", "gasto").eq("cancelado", false).order("fecha", { ascending: false }).order("id");
       if (sucursal) q = q.eq("sucursal_id", sucursal);
       if (desde) q = q.gte("fecha", `${desde}T00:00:00-06:00`);
       if (hasta) q = q.lte("fecha", `${hasta}T23:59:59.999-06:00`);
@@ -78,7 +79,7 @@ export default function Gastos() {
       if (forma) q = q.eq("forma", forma);
         if (factura && extra) q = q.eq("con_factura", factura === "si");
         return q;
-      };
+      });
       let { data, error } = await sel(", con_factura, factura_folio");
       if (error && /con_factura|factura_folio/.test(error.message)) ({ data, error } = await sel(""));   // falta la 0058
       if (error) {
@@ -86,7 +87,7 @@ export default function Gastos() {
         if (/retiros_caja/.test(error.message)) throw new Error("Falta ejecutar la migración 20261119000039_corte_caja.sql en Supabase.");
         throw error;
       }
-      let f = (data ?? []) as unknown as Fila[];
+      let f = data;
       const t = texto.trim().toLowerCase();
       if (t) f = f.filter((x) => `${x.concepto} ${x.proveedor ?? ""} ${x.categoria ?? ""}`.toLowerCase().includes(t));
       setFilas(f);

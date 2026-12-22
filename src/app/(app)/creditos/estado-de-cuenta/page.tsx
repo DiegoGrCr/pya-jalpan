@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { traerTodo } from "@/lib/supabase/todo";
 import { fmtImporte } from "@/lib/unidades";
 import { FORMAS_PAGO } from "@/lib/documentoVenta";
 import DialogoPagoCliente from "@/components/DialogoPagoCliente";
@@ -72,17 +73,20 @@ export default function EstadoDeCuenta() {
     setCargando(true);
     try {
       const sb = supabase();
-      let rv = await sb.from("ventas").select("id, serie, folio, fecha, vencimiento, total, saldo, tipo, con_abono, sucursales(codigo)")
-        .eq("cliente_id", cliente.id).eq("estado", "confirmada").order("fecha").limit(3000);
-      if (rv.error) rv = await sb.from("ventas").select("id, serie, folio, fecha, vencimiento, total, saldo, tipo, sucursales(codigo)")
-        .eq("cliente_id", cliente.id).eq("estado", "confirmada").order("fecha").limit(3000);
+      const ventasDe = (extra: string) => traerTodo<Venta>(() => sb.from("ventas").select(`id, serie, folio, fecha, vencimiento, total, saldo, tipo${extra}, sucursales(codigo)`)
+        .eq("cliente_id", cliente.id).eq("estado", "confirmada").order("fecha").order("id"));
+      let rv = await ventasDe(", con_abono");
+      if (rv.error) rv = await ventasDe("");
       if (rv.error) throw rv.error;
-      const todas = (rv.data ?? []) as unknown as Venta[];
+      const todas = rv.data;
       setVentas(todas);
-      const ids = todas.map((v) => v.id);
-      const pagos = ids.length ? ((await sb.from("venta_pagos").select("venta_id, fecha, forma, importe, referencia").in("venta_id", ids)).data ?? []) as
-        { venta_id: string; fecha: string; forma: string; importe: string; referencia: string | null }[] : [];
-      const dev = ids.length ? await sb.from("devoluciones_producto").select("venta_id, fecha, aplicado_saldo").in("venta_id", ids).gt("aplicado_saldo", 0) : { data: [] };
+      const rp = await traerTodo<{ venta_id: string; fecha: string; forma: string; importe: string; referencia: string | null }>(() => sb.from("venta_pagos")
+        .select("venta_id, fecha, forma, importe, referencia, ventas!inner(cliente_id, estado)").eq("ventas.cliente_id", cliente.id).eq("ventas.estado", "confirmada").order("id"));
+      if (rp.error) throw rp.error;
+      const conocidas = new Set(todas.map((v) => v.id));
+      const pagos = rp.data.filter((p) => conocidas.has(p.venta_id));
+      const dev = await traerTodo<{ venta_id: string; fecha: string; aplicado_saldo: string }>(() => sb.from("devoluciones_producto")
+        .select("venta_id, fecha, aplicado_saldo, ventas!inner(cliente_id, estado)").eq("ventas.cliente_id", cliente.id).eq("ventas.estado", "confirmada").gt("aplicado_saldo", 0).order("id"));
       const pagadoDe = new Map<string, number>();
       for (const p of pagos) pagadoDe.set(p.venta_id, (pagadoDe.get(p.venta_id) ?? 0) + Number(p.importe));
       // Entran al estado de cuenta las notas a crédito y las que quedaron con saldo (no las de contado pagadas al momento)
@@ -96,7 +100,7 @@ export default function EstadoDeCuenta() {
         const v = porId.get(p.venta_id)!;
         m.push({ fecha: p.fecha, tipo: "abono", texto: `Pago ${FORMAS_PAGO[p.forma] ?? p.forma}`, detalle: `a ${v.serie} ${v.folio}${p.referencia ? ` · ${p.referencia}` : ""}`, importe: Number(p.importe), ventaId: v.id });
       }
-      for (const d of ((dev.data ?? []) as { venta_id: string; fecha: string; aplicado_saldo: string }[])) if (conCredito.has(d.venta_id)) {
+      for (const d of dev.data) if (conCredito.has(d.venta_id)) {
         const v = porId.get(d.venta_id)!;
         m.push({ fecha: d.fecha, tipo: "abono", texto: "Devolución de material", detalle: `de ${v.serie} ${v.folio}`, importe: Number(d.aplicado_saldo), ventaId: v.id });
       }

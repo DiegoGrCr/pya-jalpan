@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
+import { traerTodo } from "@/lib/supabase/todo";
 import { fmtImporte } from "@/lib/unidades";
 import { FORMAS_PAGO, fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
 import { EsqueletoFilas } from "@/components/Esqueleto";
@@ -46,16 +47,18 @@ export default function PagosClientes() {
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
-      let q = supabase().from("venta_pagos")
-        .select("id, fecha, forma, importe, referencia, usuario_id, comentarios, ventas!inner(id, serie, folio, fecha, tipo, estado, sucursal_id, sucursales(codigo), clientes(nombre, razon_social))")
-        .eq("ventas.estado", "confirmada").order("fecha", { ascending: false }).limit(3000);
-      if (desde) q = q.gte("fecha", `${desde}T00:00:00-06:00`);
-      if (hasta) q = q.lte("fecha", `${hasta}T23:59:59.999-06:00`);
-      if (sucursal) q = q.eq("ventas.sucursal_id", sucursal);
-      if (forma) q = q.eq("forma", forma);
-      const { data, error } = await q;
+      const { data, error } = await traerTodo<Fila>(() => {
+        let q = supabase().from("venta_pagos")
+          .select("id, fecha, forma, importe, referencia, usuario_id, comentarios, ventas!inner(id, serie, folio, fecha, tipo, estado, sucursal_id, sucursales(codigo), clientes(nombre, razon_social))")
+          .eq("ventas.estado", "confirmada").order("fecha", { ascending: false }).order("id");
+        if (desde) q = q.gte("fecha", `${desde}T00:00:00-06:00`);
+        if (hasta) q = q.lte("fecha", `${hasta}T23:59:59.999-06:00`);
+        if (sucursal) q = q.eq("ventas.sucursal_id", sucursal);
+        if (forma) q = q.eq("forma", forma);
+        return q;
+      });
       if (error) throw error;
-      let f = (data ?? []) as unknown as Fila[];
+      let f = data;
       // Abono = pago registrado después con «Registrar pago» (lleva usuario); los pagos al vender no lo llevan
       const esAbono = (x: Fila) => !!x.usuario_id;
       if (cuales === "abonos") f = f.filter(esAbono);
