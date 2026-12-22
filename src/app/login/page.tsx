@@ -1,4 +1,5 @@
 "use client";
+import LogoSistema from "@/components/LogoSistema";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, mensajeError } from "@/lib/supabase/client";
@@ -50,7 +51,7 @@ export default function Login() {
     <main className="min-h-screen grid place-items-center bg-[var(--fondo)] text-[var(--texto)] p-4">
       <form onSubmit={entrar} className="w-full max-w-sm bg-[var(--panel)] rounded-lg p-6 flex flex-col gap-3 shadow">
         <div className="flex flex-col items-center gap-2 mb-2">
-          <img src="/logo.svg" alt="" width={72} height={72} />
+          <LogoSistema tam={104} />
           <div className="text-lg font-semibold tracking-wide">{NOMBRE_SISTEMA}</div>
         </div>
         <h1 className="text-xl font-semibold">Iniciar sesión</h1>

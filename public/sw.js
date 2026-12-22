@@ -3,9 +3,9 @@
  * - Pantallas: siempre desde la red (los datos deben estar al día); sin conexión se muestra /offline.html.
  * - Nunca guarda datos: las llamadas a la base de datos (Supabase) y /api no pasan por la caché.
  */
-const VERSION = "v2";
+const VERSION = "v3";
 const ESTATICOS = `estaticos-${VERSION}`;
-const PRECARGA = ["/offline.html", "/logo.svg", "/icons/icon-192.png"];
+const PRECARGA = ["/offline.html", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(ESTATICOS).then((c) => c.addAll(PRECARGA)).then(() => self.skipWaiting()));

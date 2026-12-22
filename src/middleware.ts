@@ -5,7 +5,7 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const key = (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)!;
 
 // Inicio de sesión y archivos de la PWA (manifiesto, service worker, página sin conexión, íconos)
-const PUBLICAS = ["/login", "/manifest.webmanifest", "/sw.js", "/offline.html", "/icons/", "/icon.svg", "/apple-icon.png"];
+const PUBLICAS = ["/login", "/manifest.webmanifest", "/sw.js", "/offline.html", "/icons/", "/icon.png", "/apple-icon.png"];
 
 /** Refresca la sesión en cada petición y envía a /login a quien no la tenga. */
 export async function middleware(request: NextRequest) {

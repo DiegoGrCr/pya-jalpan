@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { aplicarTema } from "@/lib/temas";
 import { supabase } from "@/lib/supabase/client";
 import { NOMBRE_SISTEMA } from "@/lib/marca";
+import LogoSistema from "@/components/LogoSistema";
 import IconoDeMenu, { type IconoMenu } from "@/components/IconosMenu";
 import { MenuCuenta, MenuNuevo } from "@/components/MenusEncabezado";
 import CamposDecimales from "@/components/CamposDecimales";
@@ -191,7 +192,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <button className="sm:hidden text-xl relative" onClick={() => setMenuMovil((v) => !v)} aria-expanded={menuMovil} aria-label={pendientesAgenda > 0 ? `Menú (Agenda: ${textoAvisoAgenda})` : "Menú"}>☰
           {pendientesAgenda + noLeidosChat > 0 && <span className="absolute -top-1 -right-2 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-4 text-center">{pendientesAgenda + noLeidosChat}</span>}</button>
         <Link href="/" className="font-semibold tracking-wide flex items-center gap-2">
-          <img src="/logo-sistema.svg" alt="" width={24} height={24} className="shrink-0" />{NOMBRE_SISTEMA}</Link>
+          <LogoSistema tam={34} />{NOMBRE_SISTEMA}</Link>
         <span className="flex-1 truncate text-lg">{usuario}</span>
         {soloConsulta
           ? <span className="text-xs px-2 py-0.5 rounded bg-white/20" title="Tu usuario puede ver todo, pero no vender ni modificar">Solo consulta</span>
