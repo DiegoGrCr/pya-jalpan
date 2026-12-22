@@ -186,7 +186,7 @@ export default function ListaVentas() {
         </label>
         <label>Desde<input type="date" className="campo" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
         <label>Hasta<input type="date" className="campo" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
-        <label>Sucursal
+        <label className="max-sm:col-span-2">Sucursal
           <select className="campo" value={sucursal} onChange={(e) => setSucursal(e.target.value)}>
             <option value="">Todas</option>{sucursales.map((s) => <option key={s.id} value={s.id}>{s.codigo} - {s.nombre}</option>)}
           </select>
@@ -208,7 +208,7 @@ export default function ListaVentas() {
       </section>
 
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] overflow-x-auto">
-        <table className="w-full text-sm md:min-w-[900px]">
+        <table className="w-full text-sm md:min-w-[900px] max-md:[&_td]:pr-1.5 max-md:[&_th]:pr-1.5 max-md:[&_td]:text-[13px]">
           <thead style={{ color: "var(--acento)" }}>
             <tr className="text-left border-b border-[var(--borde)]">
               <th className="pl-2 w-6"><input type="checkbox" title="Elegir todas las de esta página" aria-label="Elegir todas las ventas de esta página" checked={todasPagina}
