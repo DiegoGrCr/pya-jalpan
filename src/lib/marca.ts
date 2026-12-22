@@ -5,5 +5,7 @@
  * Se puede cambiar sin tocar el código con NEXT_PUBLIC_NOMBRE_SISTEMA (Vercel).
  */
 export const NOMBRE_SISTEMA = process.env.NEXT_PUBLIC_NOMBRE_SISTEMA || "PyA Jalpan";
+/** Nombre completo de la empresa: barra de arriba e inicio de sesión (el corto es para la pestaña y el celular) */
+export const NOMBRE_EMPRESA = "Pisos y Azulejos de Jalpan";
 export const DESCRIPCION_SISTEMA = "Inventarios, ventas, punto de venta, finanzas y facturación";
 export const COLOR_TEMA = "#0b2f2c";

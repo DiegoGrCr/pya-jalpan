@@ -10,7 +10,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { aplicarTema } from "@/lib/temas";
 import { supabase } from "@/lib/supabase/client";
-import { NOMBRE_SISTEMA } from "@/lib/marca";
+import { NOMBRE_EMPRESA } from "@/lib/marca";
 import LogoSistema from "@/components/LogoSistema";
 import IconoDeMenu, { type IconoMenu } from "@/components/IconosMenu";
 import { MenuCuenta, MenuNuevo } from "@/components/MenusEncabezado";
@@ -191,12 +191,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 h-12 flex items-center gap-3 px-3 text-white" style={{ background: "var(--barra)" }}>
         <button className="sm:hidden text-xl relative" onClick={() => setMenuMovil((v) => !v)} aria-expanded={menuMovil} aria-label={pendientesAgenda > 0 ? `Menú (Agenda: ${textoAvisoAgenda})` : "Menú"}>☰
           {pendientesAgenda + noLeidosChat > 0 && <span className="absolute -top-1 -right-2 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-4 text-center">{pendientesAgenda + noLeidosChat}</span>}</button>
-        <Link href="/" className="font-semibold tracking-wide flex items-center gap-2">
-          <LogoSistema tam={34} />{NOMBRE_SISTEMA}</Link>
-        <span className="flex-1 truncate text-lg">{usuario}</span>
+        <Link href="/" className="flex-1 min-w-0 flex items-center gap-2.5">
+          <LogoSistema tam={34} />
+          <span className="font-marca font-semibold text-[15px] leading-[1.1] sm:text-xl sm:truncate">{NOMBRE_EMPRESA}</span></Link>
         {soloConsulta
           ? <span className="text-xs px-2 py-0.5 rounded bg-white/20" title="Tu usuario puede ver todo, pero no vender ni modificar">Solo consulta</span>
           : <MenuNuevo rol={rol} />}
+        {/* En celular el nombre se ve al abrir el menú de la cuenta */}
+        <span className="hidden sm:block text-sm opacity-85 truncate max-w-60">{usuario}</span>
         <MenuCuenta nombre={usuario} rol={rol} onSalir={salir} />
       </header>
       <div className="h-8 flex items-center px-4 text-sm text-white" style={{ background: "var(--acento)" }}>
