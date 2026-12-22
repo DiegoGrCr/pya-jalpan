@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { EMPRESA_VACIA, EmpresaDoc, cargarEmpresa } from "@/lib/documentoVenta";
 import { elegirSucursal, sucursalPredeterminada } from "@/lib/usuarios";
-import { TIPO_VENTA, ProductoVenta, UnidadVenta, aBase, ajustarCantidad, nombreConCaja, calcularPartida, cantidadValida, fmtCantidad, fmtImporte, medida, unidadesNecesarias } from "@/lib/unidades";
+import { PLAZO_POR_COBRAR, TIPO_VENTA, ProductoVenta, UnidadVenta, aBase, ajustarCantidad, nombreConCaja, calcularPartida, cantidadValida, fmtCantidad, fmtImporte, medida, unidadesNecesarias } from "@/lib/unidades";
 
 type Forma = "efectivo" | "transferencia" | "tarjeta_debito" | "tarjeta_credito" | "saldo_favor";
 const FORMAS: Record<Forma, string> = {
@@ -776,6 +776,12 @@ export default function CapturarVenta() {
           </>}
         </div>
 
+        {!c.cotizacion && c.tipo === "abono" && c.cliente && !c.cliente.es_publico_general && (
+          <div className="mt-3 rounded px-3 py-2 text-sm bg-[var(--resalte)]">
+            Se lleva el material y paga después: tiene <b>{c.cliente.dias_credito || PLAZO_POR_COBRAR} días</b> para pagar. Si deja algo hoy, anótalo como abono.
+            {" "}<Link className="underline" href={`/ventas/clientes/${c.cliente.id}`} target="_blank">Ver cliente</Link>
+          </div>
+        )}
         {!c.cotizacion && c.tipo === "credito" && c.cliente && !c.cliente.es_publico_general && deuda && (() => {
           const cli = c.cliente;
           const limite = Number(cli.limite_credito);

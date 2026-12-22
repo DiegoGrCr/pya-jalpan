@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { supabase, mensajeError } from "@/lib/supabase/client";
-import { fmtImporte } from "@/lib/unidades";
+import { fmtImporte, PLAZO_POR_COBRAR } from "@/lib/unidades";
 import { FORMAS_PAGO, fechaMx } from "@/lib/documentoVenta";
 import EstatusVenta from "@/components/EstatusVenta";
 import { EsqueletoFicha } from "@/components/Esqueleto";
@@ -236,7 +236,7 @@ export default function FichaCliente() {
                     <td className="py-1.5 pr-3"><Link className="underline" href={`/ventas/${v.id}`}>{v.serie} {v.folio}</Link></td>
                     <td className="pr-3">{fechaMx(v.fecha)}</td><td className="pr-3 text-right">{$(v.total)}</td>
                     <td className={`pr-3 text-right ${Number(v.saldo) > 0 && v.estado === "confirmada" ? "text-amber-700 font-semibold" : ""}`}>{$(v.saldo)}</td>
-                    <td className="pl-3 whitespace-nowrap">{v.tipo === "credito" && v.vencimiento ? <Vence v={v} hoy={hoy} /> : <span className="text-[var(--tenue)]">Contado</span>}</td>
+                    <td className="pl-3 whitespace-nowrap">{v.vencimiento ? <Vence v={v} hoy={hoy} /> : <span className="text-[var(--tenue)]">Contado</span>}</td>
                     <td className="pl-3"><EstatusVenta estado={v.estado} saldo={v.saldo} cerrada={v.cerrada} /></td>
                   </tr>
                 ))}
@@ -252,9 +252,9 @@ export default function FichaCliente() {
                 bloqueado, si tiene notas vencidas o si con la venta pasa de su límite (un gerente o administrador sí puede autorizarlo).
               </p>
               <div className="grid gap-3 sm:grid-cols-3">
-                <label>Días de crédito
+                <label>Días para pagar
                   <input className="campo" inputMode="numeric" disabled={!puedeCredito} value={credito.dias} onChange={(e) => setCredito({ ...credito, dias: e.target.value.replace(/\D/g, "") })} />
-                  <span className="text-xs text-[var(--tenue)]">Plazo para pagar. Ej.: 30 → vende hoy, vence en 30 días.</span>
+                  <span className="text-xs text-[var(--tenue)]">Plazo de sus notas por cobrar. 0 = el general ({PLAZO_POR_COBRAR} días). Al cambiarlo se actualizan sus notas con saldo.</span>
                 </label>
                 <label>Límite de crédito ($)
                   <input className="campo" inputMode="decimal" disabled={!puedeCredito} value={credito.limite} onChange={(e) => setCredito({ ...credito, limite: e.target.value })} />
@@ -287,7 +287,7 @@ export default function FichaCliente() {
                       <tr key={v.id} className="border-b border-[var(--borde)]">
                         <td className="py-1.5 pr-3"><Link className="underline" href={`/ventas/${v.id}`}>{v.serie} {v.folio}</Link></td>
                         <td className="pr-3">{fechaMx(v.fecha)}</td>
-                        <td className="pr-3">{v.vencimiento ? <Vence v={v} hoy={hoy} /> : <span className="text-[var(--tenue)]">Contado con saldo</span>}</td>
+                        <td className="pr-3">{v.vencimiento ? <Vence v={v} hoy={hoy} /> : <span className="text-[var(--tenue)]">Por cobrar</span>}</td>
                         <td className="text-right">{$(v.saldo)}</td>
                       </tr>
                     ))}

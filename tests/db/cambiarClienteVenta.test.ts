@@ -38,7 +38,7 @@ describe("cambiar_cliente_venta", () => {
   it("con saldo pendiente (contado con abono) y solo cambiar el cliente", async () => {
     const a = await vender();
     await rpc(s.cajeroA, "cambiar_cliente_venta", { venta_id: a, cliente_id: s.cliente, por_cobrar: "pendiente" });
-    expect(await venta(a)).toMatchObject({ tipo: "contado", con_abono: true, saldo: 360, pagos: 0, vencimiento: null, cliente: "Cliente Ejemplo" });
+    expect(await venta(a)).toMatchObject({ tipo: "contado", con_abono: true, saldo: 360, pagos: 0, cliente: "Cliente Ejemplo" });
 
     const b = await vender();
     await rpc(s.cajeroA, "cambiar_cliente_venta", { venta_id: b, cliente_id: s.clienteCredito });

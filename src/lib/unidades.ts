@@ -151,11 +151,14 @@ export const fmtImporte = (v: Decimal.Value) =>
 export const fmtPrecio = (v: Decimal.Value) =>
   D(v).toNumber().toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 
-/** Tipo de venta con su clave de método de pago (PUE / PPD), como se muestra al capturar. */
+/** Días para pagar una nota por cobrar cuando el cliente no tiene plazo propio (igual que plazo_por_cobrar() en la base, 0090). */
+export const PLAZO_POR_COBRAR = 90;
+
+/** Tipo de venta como se muestra al capturar. «Por cobrar» es método de pago PPD (parcialidades o diferido). */
 export const TIPO_VENTA: Record<"contado" | "abono" | "credito", { corto: string; largo: string }> = {
   contado: { corto: "PUE", largo: "PUE (Pago en una sola exhibición)" },
-  abono:   { corto: "PPD", largo: "PPD (Pago en parcialidades)" },
-  // Ya no se vende a crédito (solo contado o en parcialidades); queda para mostrar ventas anteriores
+  abono:   { corto: "PPD", largo: "Por cobrar (paga después o en abonos)" },
+  // Ya no se vende a crédito (solo contado o por cobrar); queda para mostrar ventas anteriores
   credito: { corto: "Crédito", largo: "Crédito (ventas anteriores)" },
 };
 export const tipoVentaDe = (tipo: string, conAbono?: boolean | null) =>

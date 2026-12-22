@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { supabase, mensajeError } from "@/lib/supabase/client";
-import { fmtCantidad, fmtImporte, fmtPrecio, mxn, nombreConCaja, tipoVentaDe } from "@/lib/unidades";
+import { fmtCantidad, fmtImporte, fmtPrecio, mxn, nombreConCaja, tipoVentaDe, PLAZO_POR_COBRAR } from "@/lib/unidades";
 import { copiarImagen, pdfAPng } from "@/lib/notaImagen";
 import EstatusVenta from "@/components/EstatusVenta";
 import { FORMAS_PAGO, VentaDoc, archivoDe, cargarVenta, fechaMx, folioDe, generarPdf, pendienteEntrega, resumenTexto, tituloDe } from "@/lib/documentoVenta";
@@ -367,7 +367,7 @@ export default function DetalleVenta() {
         nota: cierre.disponible ? undefined : "Falta ejecutar la migración 20261118000027_ventas_editables.sql" },
       { texto: "Cerrar venta", fn: cerrarVenta, deshabilitado: !cierre.disponible },
       { texto: "Cambiar cliente / dejar por cobrar", fn: () => { setBuscaCli({ texto: "", lista: [], nuevo: null });
-          setCambioCli({ cliente: null, porCobrar: Number(v.saldo) > 0 ? "" : v.cliente.es_publico_general ? "credito" : "" }); },
+          setCambioCli({ cliente: null, porCobrar: Number(v.saldo) > 0 ? "" : v.cliente.es_publico_general ? "pendiente" : "" }); },
         deshabilitado: !!v.factura_uuid, nota: v.factura_uuid ? "La venta está facturada" : undefined },
     ] : []),
     ...(!cancelada && devProd !== null ? [{ texto: "Devolver productos", fn: () => setDevolucion({ clave: crypto.randomUUID(), cantidades: {}, motivo: "", detalle: "", cliente: null,
@@ -465,7 +465,7 @@ export default function DetalleVenta() {
                   <Dato k="Comentarios">{v.comentarios ?? ""}</Dato>
                 </div>
                 <div>
-                  <Dato k="Tipo de venta">{tipoVentaDe(v.tipo, cierre.conAbono).largo}</Dato>
+                  <Dato k="Tipo de venta">{tipoVentaDe(v.tipo, cierre.conAbono).largo}{v.tipo !== "credito" && cierre.conAbono ? " · PPD" : ""}</Dato>
                   <Dato k="Fecha">{fechaMx(v.fecha)}</Dato>
                   <Dato k="Sucursal">{v.sucursal.codigo} - {v.sucursal.nombre}</Dato>
                   <Dato k="Almacén">{v.almacen}</Dato>
@@ -477,7 +477,7 @@ export default function DetalleVenta() {
                     {v.factura_uuid && <span className="ml-1 px-1.5 rounded text-xs bg-sky-100 text-sky-900">Facturada</span>}
                   </div>
                   <Dato k="RFC">{v.cliente.rfc ?? ""}</Dato>
-                  <Dato k="Vencimiento">{v.vencimiento ?? ""}</Dato>
+                  <Dato k="Vencimiento">{v.vencimiento?.split("-").reverse().join("/") ?? ""}</Dato>
                   <Dato k="Orden de compra">{v.orden_compra ?? ""}</Dato>
                   {cancelada && v.motivo_cancelacion && <Dato k="Motivo de cancelación">{v.motivo_cancelacion}</Dato>}
                 </div>
@@ -782,8 +782,7 @@ export default function DetalleVenta() {
               <div className="mt-3 flex flex-col gap-1.5">
                 <div className="text-[var(--tenue)]">¿Cómo queda el pago?</div>
                 {radio("", <>Sigue pagada ({mxn(v.pagado)}); solo cambia el cliente</>)}
-                {radio("credito", <>Por cobrar <b>a crédito</b>{cli ? ` (vence a los ${cli.dias} días de la fecha de la venta)` : ""}</>, !!cli && cli.limite <= 0)}
-                {radio("pendiente", <>Por cobrar <b>con saldo pendiente</b> (sin plazo, como contado con abono)</>)}
+                {radio("pendiente", <><b>Por cobrar</b> (vence a los {cli?.dias || PLAZO_POR_COBRAR} días de la fecha de la venta)</>)}
                 {cambioCli.porCobrar && <p className="mt-1 rounded px-3 py-2 text-xs bg-amber-50 text-amber-900">
                   Se quitan los pagos registrados ({mxn(quitables)} en efectivo, tarjeta o transferencia) y la nota queda debiendo {mxn(Number(v.total) - Math.max(otros, 0))}.
                   El corte de caja en curso se ajusta solo. Si el cliente sí dejó algo, regístralo después con «Registrar pago».

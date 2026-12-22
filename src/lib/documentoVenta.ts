@@ -191,7 +191,7 @@ export function resumenTexto(v: VentaDoc): string {
     `${tituloDe(v)} · ${fechaMx(v.fecha)}`,
     ...lineas,
     `Total: ${mxn(v.total)}`,
-    v.tipo === "credito" && Number(v.saldo) > 0 ? `Saldo pendiente: ${mxn(v.saldo)}${v.vencimiento ? ` (vence ${fechaCorta(v.vencimiento)})` : ""}` : "",
+    !v.esCotizacion && v.estado !== "cancelada" && Number(v.saldo) > 0 ? `Saldo pendiente: ${mxn(v.saldo)}${v.vencimiento ? ` (vence ${fechaCorta(v.vencimiento)})` : ""}` : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -315,7 +315,7 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
   const der = [
     `Creación ${fechaCorta(v.fecha)} · ${v.esCotizacion ? "Vigencia" : "Vence"} ${fechaCorta((v.esCotizacion ? v.vigencia : v.vencimiento) ?? v.fecha)}`,
     `Almacén ${v.almacen}`,
-    ...(v.tipo === "credito" ? ["Venta a crédito"] : []),
+    ...(v.tipo === "credito" ? ["Venta a crédito"] : esRemision && Number(v.saldo) > 0 ? ["Por cobrar"] : []),
     ...(v.orden_compra ? [`Orden de compra ${v.orden_compra}`] : []),
   ];
   fuente("bold", 15, NEGRO);
@@ -605,6 +605,7 @@ function pdfTicket(JsPDF: typeof import("jspdf").jsPDF, v: VentaDoc, ancho: 58 |
     if (v.esCotizacion && v.vigencia) centro(`Vigencia: ${fechaCorta(v.vigencia)}`);
     if (Number(v.cambio)) fila("Cambio", n2(v.cambio), true);
     if (v.tipo === "credito") fila("Saldo a crédito", n2(v.saldo), true);
+    else if (!v.esCotizacion && Number(v.saldo) > 0) fila("Por cobrar", n2(v.saldo), true);
     y += 1; centro(importeConLetra(v.total), false, fs - 1);
     if (v.comentarios?.trim()) { y += 1; centro(v.comentarios.trim()); }
     y += 2; centro(v.esCotizacion ? "Precios sujetos a cambio después de la vigencia" : "Gracias por su compra"); centro("Este ticket no es un comprobante fiscal.", false, fs - 1);
