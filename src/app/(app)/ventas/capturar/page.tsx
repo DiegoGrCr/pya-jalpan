@@ -154,7 +154,8 @@ export default function CapturarVenta() {
         try { const s = localStorage.getItem(CLAVE_LOCAL); if (s) guardada = JSON.parse(s); } catch { /* sin almacenamiento */ }
         if (guardada?.edicion || guardada?.cotizacion || guardada?.desdeCotizacion || guardada?.apartar || guardada?.liquidar) guardada = null;
         if (guardada && guardada.lineas.length) setC(guardada);
-        else setC(capturaNueva(s0, a0, pub.data as Cliente));
+        // La venta nueva empieza sin cliente: quien vende tiene que elegirlo (o «Público en general» a propósito)
+        else setC(capturaNueva(s0, a0, null));
       } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); }
     })();
   }, []);
@@ -190,7 +191,7 @@ export default function CapturarVenta() {
     });
     lineas = await conceptosDe("cotizacion_partidas", "cotizacion_id", q.id, lineas, ordenadasQ.map((x) => x.renglon));
     const folio = `${q.serie} ${q.folio}`;
-    setC({ ...capturaNueva(q.sucursal_id, q.almacen_id, q.clientes ?? publicoGeneral), lineas, comentarios: q.comentarios ?? "", sinIva: q.sin_iva !== false,
+    setC({ ...capturaNueva(q.sucursal_id, q.almacen_id, q.clientes ?? (modo === "vender" ? null : publicoGeneral)), lineas, comentarios: q.comentarios ?? "", sinIva: q.sin_iva !== false,
       ...(modo === "vender" ? { desdeCotizacion: { id: q.id, folio } }
         : modo === "copiar" ? { cotizacion: { vigencia: masDias(15), prospecto: q.prospecto ?? "" } }
         : { cotizacion: { id: q.id, folio, vigencia: q.vigencia, prospecto: q.prospecto ?? "" } }) });
@@ -490,7 +491,8 @@ export default function CapturarVenta() {
   if (!c.edicion && !c.cotizacion) {
     for (const l of c.lineas) if (l.producto.nombre_libre && !l.descripcion?.trim()) motivos.push(`${l.producto.sku}: escribe el nombre del concepto.`);
     for (const l of c.lineas) if (l.producto.precio_libre && !(Number(l.precio) >= 0 && l.precio !== "")) motivos.push(`${l.producto.sku}: escribe el precio.`);
-    if (c.tipo === "credito" && (!c.cliente || c.cliente.es_publico_general)) motivos.push("La venta a crédito requiere un cliente registrado.");
+    if (!c.cliente && !c.apartar) motivos.push("Elige el cliente de la venta: búscalo, dalo de alta (+ Nuevo) o, si no quiere dar sus datos, «Público en general».");
+    if (c.cliente && c.tipo === "credito" && c.cliente.es_publico_general) motivos.push("La venta a crédito requiere un cliente registrado.");
     if (c.tipo === "abono" && (!c.cliente || c.cliente.es_publico_general)) motivos.push("Para dejar saldo pendiente elige o da de alta al cliente (+ Nuevo).");
     if (c.tipo === "abono" && pagado.gt(total)) motivos.push("El abono es mayor al total de la venta.");
     if (c.tipo === "contado" && !c.apartar && c.lineas.length && pagado.lt(total)) motivos.push(`El pago no cubre el total: faltan ${fmtImporte(faltaPagar)}.`);
@@ -601,7 +603,7 @@ export default function CapturarVenta() {
       } });
       if (error) throw error;
       // Captura limpia para la siguiente venta y se abre el documento con sus acciones (imprimir, PDF, enviar…)
-      const nueva = capturaNueva(c.sucursalId, c.almacenId, publico);
+      const nueva = capturaNueva(c.sucursalId, c.almacenId, null);
       try { localStorage.setItem(CLAVE_LOCAL, JSON.stringify(nueva)); } catch { /* ignorar */ }
       setC(nueva);
       setExistencias({});
