@@ -362,32 +362,34 @@ export default function DetalleVenta() {
   const cancelada = v.estado === "cancelada";
   const btn = "px-3 py-2 rounded border border-[var(--borde)] bg-[var(--panel)] hover:bg-[var(--resalte)] text-sm disabled:opacity-50";
   const formasPago = [...new Set(v.pagos.map((p) => FORMAS_PAGO[p.forma] ?? p.forma))].join(", ");
-  const acciones: { texto: string; fn?: () => void; deshabilitado?: boolean; peligro?: boolean; nota?: string }[] = [
-    ...(!cancelada && !cierre.cerrada ? [
-      { texto: "Editar venta", fn: () => { window.location.href = `/ventas/capturar?editar=${v.id}`; }, deshabilitado: !cierre.disponible || !!v.factura_uuid,
-        nota: cierre.disponible ? undefined : "Falta ejecutar la migración 20261118000027_ventas_editables.sql" },
-      { texto: "Cerrar venta", fn: cerrarVenta, deshabilitado: !cierre.disponible },
-      { texto: "Cambiar cliente / dejar por cobrar", fn: () => { setBuscaCli({ texto: "", lista: [], nuevo: null });
-          setCambioCli({ cliente: null, porCobrar: Number(v.saldo) > 0 ? "" : v.cliente.es_publico_general ? "pendiente" : "" }); },
-        deshabilitado: !!v.factura_uuid, nota: v.factura_uuid ? "La venta está facturada" : undefined },
-    ] : []),
+  const editable = !cancelada && !cierre.cerrada;
+  // Primero lo que más se usa; después de cada `linea` empieza otro grupo
+  const acciones: { texto: string; fn?: () => void; deshabilitado?: boolean; peligro?: boolean; nota?: string; linea?: boolean }[] = [
+    ...(editable ? [{ texto: "Editar venta", fn: () => { window.location.href = `/ventas/capturar?editar=${v.id}`; }, deshabilitado: !cierre.disponible || !!v.factura_uuid,
+      nota: cierre.disponible ? undefined : "Falta ejecutar la migración 20261118000027_ventas_editables.sql" }] : []),
+    { texto: "Descargar PDF", fn: () => descargar("carta") },
+    ...(!cancelada && Number(v.saldo) > 0 ? [{ texto: "Registrar pago",
+      fn: () => setPago({ clave: crypto.randomUUID(), forma: "efectivo", importe: Number(v.saldo).toFixed(2), referencia: "", comentarios: "" }) }] : []),
+    { texto: "Descargar imagen (PNG)", fn: () => imagen("descargar") },
+    { texto: "Copiar imagen (PNG)", fn: () => imagen("copiar") },
+    ...(editable ? [{ texto: "Cerrar venta", fn: cerrarVenta, deshabilitado: !cierre.disponible }] : []),
+
+    { texto: "Enviar por WhatsApp", fn: whatsapp, linea: true },
+    { texto: "Enviar por correo", fn: correo },
+    { texto: "Compartir", fn: compartir },
+    { texto: "Imprimir ticket", fn: () => imprimir(ticket) },
+    { texto: "Imprimir carta", fn: () => imprimir("carta") },
+    { texto: "Descargar PDF ticket", fn: () => descargar(ticket) },
+
+    ...(editable ? [{ texto: "Cambiar cliente / dejar por cobrar", linea: true, fn: () => { setBuscaCli({ texto: "", lista: [], nuevo: null });
+        setCambioCli({ cliente: null, porCobrar: Number(v.saldo) > 0 ? "" : v.cliente.es_publico_general ? "pendiente" : "" }); },
+      deshabilitado: !!v.factura_uuid, nota: v.factura_uuid ? "La venta está facturada" : undefined }] : []),
+    ...(!cancelada ? [{ texto: "Agendar envío", linea: !editable, fn: () => { window.location.href = `/agenda?nuevo=1&ventas=${v.id}`; } }] : []),
     ...(!cancelada && devProd !== null ? [{ texto: "Devolver productos", fn: () => setDevolucion({ clave: crypto.randomUUID(), cantidades: {}, motivo: "", detalle: "", cliente: null,
         destino: v.cliente.es_publico_general ? "dinero" as const : "saldo_favor" as const, forma: "efectivo" }),
       deshabilitado: !renglones.some((r) => r.cantidad_entregada - r.cantidad_devuelta > 0), nota: "Solo se devuelve material ya entregado" }] : []),
-    ...(!cancelada ? [{ texto: "Agendar envío", fn: () => { window.location.href = `/agenda?nuevo=1&ventas=${v.id}`; } }] : []),
-    { texto: "Registrar pago", fn: () => setPago({ clave: crypto.randomUUID(), forma: "efectivo", importe: Number(v.saldo).toFixed(2), referencia: "", comentarios: "" }),
-      deshabilitado: cancelada || !(Number(v.saldo) > 0), nota: Number(v.saldo) > 0 ? undefined : "La venta no tiene saldo pendiente" },
-    { texto: "Imprimir ticket", fn: () => imprimir(ticket) },
-    { texto: "Imprimir carta", fn: () => imprimir("carta") },
-    { texto: "Descargar PDF", fn: () => descargar("carta") },
-    { texto: "Descargar PDF ticket", fn: () => descargar(ticket) },
-    { texto: "Enviar por correo", fn: correo },
-    { texto: "Enviar por WhatsApp", fn: whatsapp },
-    { texto: "Copiar nota como imagen", fn: () => imagen("copiar") },
-    { texto: "Descargar imagen (PNG)", fn: () => imagen("descargar") },
-    { texto: "Compartir", fn: compartir },
     { texto: "Emitir factura (CFDI)", deshabilitado: true, nota: "Disponible cuando se configure la facturación" },
-    ...(!cancelada ? [{ texto: "Cancelar venta", fn: abrirCancelacion, deshabilitado: !!v.factura_uuid, peligro: true }] : []),
+    ...(!cancelada ? [{ texto: "Cancelar venta", fn: abrirCancelacion, deshabilitado: !!v.factura_uuid, peligro: true, linea: true }] : []),
   ];
   const Dato = ({ k, children }: { k: string; children: React.ReactNode }) => (
     <div className="py-0.5"><span className="font-medium">{k}:</span> <span className="text-[var(--tenue)]">{children}</span></div>
@@ -431,11 +433,11 @@ export default function DetalleVenta() {
             <button className="px-3 py-1 rounded bg-white/15 hover:bg-white/25 text-sm" aria-haspopup="menu" aria-expanded={menu}
               onClick={() => setMenu(!menu)}>Acciones ▾</button>
             {menu && (
-              <ul role="menu" className="absolute right-0 mt-1 w-60 z-30 max-h-[75vh] overflow-y-auto bg-[var(--panel)] text-[var(--texto)] border border-[var(--borde)] rounded shadow-lg py-1">
+              <ul role="menu" className="absolute right-0 mt-1 w-72 max-w-[calc(100vw-2.5rem)] z-20 max-h-[calc(100vh-11rem)] overflow-y-auto bg-[var(--panel)] text-[var(--texto)] border border-[var(--borde)] rounded shadow-lg py-1">
                 {acciones.map((a) => (
-                  <li key={a.texto}>
+                  <li key={a.texto} className={a.linea ? "border-t border-[var(--borde)] mt-1 pt-1" : ""}>
                     <button role="menuitem" disabled={a.deshabilitado || trabajando} title={a.nota}
-                      className={`w-full text-left px-3 py-1.5 hover:bg-[var(--resalte)] disabled:opacity-50 ${a.peligro ? "text-[var(--peligro)]" : ""}`}
+                      className={`w-full text-left px-3 py-1 hover:bg-[var(--resalte)] disabled:opacity-50 ${a.peligro ? "text-[var(--peligro)]" : ""}`}
                       onClick={() => { setMenu(false); a.fn?.(); }}>{a.texto}</button>
                   </li>
                 ))}
