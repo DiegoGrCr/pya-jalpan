@@ -148,6 +148,10 @@ export default function CorteCaja() {
   // Devolución sin venta (0073): solo con el permiso devolucion_sin_venta (administrador y gerente)
   const [puedeDevolver, setPuedeDevolver] = useState(false);
   useEffect(() => { supabase().rpc("tiene_permiso", { p_permiso: "devolucion_sin_venta" }).then(({ data }: { data: unknown }) => setPuedeDevolver(data === true)); }, []);
+  // Corregir un retiro del último corte cerrado (0089): solo administradores
+  const [esAdmin, setEsAdmin] = useState(false);
+  useEffect(() => { supabase().rpc("tiene_permiso", { p_permiso: "administrar" }).then(({ data }: { data: unknown }) => setEsAdmin(data === true)); }, []);
+  const [correccion, setCorreccion] = useState<{ corte: Corte; retiro: Retiro; importe: string; contado: string; motivo: string } | null>(null);
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const [clave, setClave] = useState(() => crypto.randomUUID());
@@ -273,6 +277,19 @@ export default function CorteCaja() {
     const { error } = await supabase().rpc("cancelar_retiro", { p_id: x.id });
     if (error) { setMsg({ tipo: "error", texto: mensajeError(error) }); return; }
     await cargar();
+  };
+  const guardarCorreccion = async () => {
+    if (!correccion) return;
+    setTrabajando(true);
+    try {
+      const { data, error } = await supabase().rpc("corregir_retiro_corte", { p: { retiro_id: correccion.retiro.id, importe: correccion.importe,
+        efectivo_contado: correccion.contado, motivo: correccion.motivo } });
+      if (error) throw /corregir_retiro_corte/.test(error.message) ? new Error("Falta ejecutar la migración 20261222000089_corregir_retiro_corte.sql en Supabase.") : error;
+      const d = data as { diferencia: string };
+      setMsg({ tipo: "ok", texto: `Corte ${correccion.corte.serie} ${correccion.corte.folio} corregido.${Number(d.diferencia) ? ` Diferencia: ${$(d.diferencia)}.` : " Cuadra."}` });
+      setCorreccion(null);
+      await cargar();
+    } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setTrabajando(false); }
   };
   const cerrar = async () => {
     if (!r || contado === "") return;
@@ -512,7 +529,9 @@ export default function CorteCaja() {
                       {!!c.resumen.gastos?.length && <div className="text-sm">Gastos: {c.resumen.gastos.map((x) => `${x.categoria} · ${x.concepto} ${$(x.importe)} (${FORMAS_PAGO[x.forma] ?? x.forma})`).join(" · ")}</div>}
                       <div className="text-sm">Retiros: {c.resumen.retiros.length ? c.resumen.retiros.map((x, i) => (
                         <span key={x.id}>{i > 0 && " · "}{fechaMx(x.fecha)} {x.concepto} {$(x.importe)}{" "}
-                          <button className="underline text-xs" onClick={() => imprimirRecibo(x)}>Imprimir recibo</button></span>)) : "ninguno"}</div>
+                          <button className="underline text-xs" onClick={() => imprimirRecibo(x)}>Imprimir recibo</button>
+                          {esAdmin && c.id === cortes[0]?.id && <> <button className="underline text-xs text-[var(--peligro)]" title="Solo administradores, en el último corte cerrado"
+                            onClick={() => setCorreccion({ corte: c, retiro: x, importe: String(x.importe), contado: String(Number(c.efectivo_contado)), motivo: "" })}>Corregir importe</button></>}</span>)) : "ninguno"}</div>
                       {c.notas && <div className="text-sm">Notas: {c.notas}</div>}
                     </div>
                   </td></tr>
@@ -524,6 +543,48 @@ export default function CorteCaja() {
         </table>
       </section>
 
+      {correccion && (() => {
+        const c = correccion.corte, x = correccion.retiro;
+        const delta = (Number(correccion.importe) || 0) - Number(x.importe);
+        const esperado = Number(c.efectivo_esperado) - delta;
+        const cont = correccion.contado === "" ? Number(c.efectivo_contado) : Number(correccion.contado);
+        const fila = (k: string, antes: number, despues: number, rojo = false) => (
+          <tr className="border-b border-[var(--borde)]"><td className="py-1 pr-3">{k}</td><td className="pr-3 text-right">{$(antes)}</td>
+            <td className={`text-right font-medium ${rojo && despues !== 0 ? "text-[var(--peligro)]" : ""}`}>{$(despues)}</td></tr>);
+        return (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-3" onClick={() => setCorreccion(null)}>
+            <div role="dialog" aria-label="Corregir retiro" className="bg-[var(--panel)] rounded-md shadow-lg w-full max-w-md p-5 text-sm max-h-[95vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+              <h2 className="text-lg font-semibold">Corregir retiro del corte {c.serie} {c.folio}</h2>
+              <p className="text-[var(--tenue)] mt-1">Retiro {x.serie ? `${x.serie} ${x.folio}` : ""} del {fechaMx(x.fecha)}{x.dado_a ? `, entregado a ${x.dado_a}` : ""}: {x.concepto}.
+                El corte ya está cerrado: la corrección queda anotada en el corte con tu nombre y el motivo.</p>
+              <div className="grid gap-3 mt-3 sm:grid-cols-2">
+                <label>Importe correcto del retiro<input className="campo" inputMode="decimal" autoFocus value={correccion.importe}
+                  onChange={(e) => setCorreccion({ ...correccion, importe: e.target.value.replace(/[^\d.]/g, "") })} />
+                  <span className="text-xs text-[var(--tenue)]">Estaba en {$(x.importe)}</span></label>
+                <label>Efectivo contado al cerrar<input className="campo" inputMode="decimal" value={correccion.contado}
+                  onChange={(e) => setCorreccion({ ...correccion, contado: e.target.value.replace(/[^\d.]/g, "") })} />
+                  <button className="text-xs underline text-left" onClick={() => setCorreccion({ ...correccion, contado: String(Math.round(esperado * 100) / 100) })}>Poner lo esperado ({$(esperado)})</button></label>
+              </div>
+              <p className="text-xs text-[var(--tenue)] mt-2">Si al cerrar se contó lo que de verdad había en caja, deja el efectivo contado igual. Si se anotó sin contar
+                (o también estaba mal), escribe lo que había: el corte en curso empieza con esa cantidad.</p>
+              <table className="w-full mt-3"><thead style={{ color: "var(--acento)" }}><tr className="text-left border-b border-[var(--borde)]">
+                <th className="font-normal py-1" /><th className="font-normal text-right pr-3">Antes</th><th className="font-normal text-right">Queda</th></tr></thead>
+                <tbody>
+                  {fila("Efectivo esperado", Number(c.efectivo_esperado), esperado)}
+                  {fila("Efectivo contado", Number(c.efectivo_contado), cont)}
+                  {fila("Diferencia", Number(c.diferencia), Math.round((cont - esperado) * 100) / 100, true)}
+                </tbody></table>
+              <label className="block mt-3">Motivo *<input className="campo" placeholder="p. ej. El retiro fue de $18,500; se capturó mal" value={correccion.motivo}
+                onChange={(e) => setCorreccion({ ...correccion, motivo: e.target.value })} /></label>
+              <div className="flex justify-end gap-3 mt-4">
+                <button className="px-4 py-2 rounded border border-[var(--borde)]" onClick={() => setCorreccion(null)}>Cancelar</button>
+                <button className="btn-primario" disabled={trabajando || !(Number(correccion.importe) > 0) || !correccion.motivo.trim()
+                  || (delta === 0 && cont === Number(c.efectivo_contado))} onClick={guardarCorreccion}>{trabajando ? "Guardando…" : "Guardar corrección"}</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {editandoGasto && (
         <GastoDialogo sucursales={sucursales} sucursal={sucursal} fijarSucursal editarId={editandoGasto} onCerrar={() => setEditandoGasto(null)}
           onGuardado={async () => { setMsg({ tipo: "ok", texto: "Gasto corregido." }); setEditandoGasto(null); await cargar(); }} />
