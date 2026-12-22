@@ -4,6 +4,7 @@
  * instante (Supabase Realtime) y aviso de no leídos; y «Movimientos»: lo que va pasando en las sucursales
  * (ventas, abonos, devoluciones, recepciones, traspasos, ajustes, gastos, cortes, apartados, envíos).
  */
+import { confirmar } from "@/lib/dialogos";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
@@ -147,7 +148,7 @@ export default function Chat() {
     setTimeout(() => fin.current?.scrollIntoView({ behavior: "smooth" }), 50);
   };
   const borrar = async (id: number) => {
-    if (!window.confirm("¿Borrar este mensaje?")) return;
+    if (!(await confirmar("¿Borrar este mensaje?", { aceptar: "Borrar", peligro: true }))) return;
     const { error } = await supabase().rpc("chat_borrar", { p_id: id });
     if (error) setMsg(mensajeError(error)); else setMensajes((m) => m.map((x) => (x.id === id ? { ...x, borrado: true } : x)));
   };
@@ -203,7 +204,7 @@ export default function Chat() {
             <div className="flex-1 overflow-y-auto px-4 py-2 text-sm">
               {movsVis.map((m, i) => (
                 <Fragment key={`${m.fecha}-${i}`}>
-                  {(i === 0 || dia(movsVis[i - 1].fecha) !== dia(m.fecha)) && <div className="sticky top-0 bg-[var(--panel)] py-1 text-xs font-semibold text-[var(--tenue)] capitalize">{diaTxt(m.fecha)}</div>}
+                  {(i === 0 || dia(movsVis[i - 1].fecha) !== dia(m.fecha)) && <div className="sticky top-0 bg-[var(--panel)] py-1 text-xs font-semibold text-[var(--tenue)] first-letter:uppercase">{diaTxt(m.fecha)}</div>}
                   <div className="flex gap-3 py-1.5 border-b border-[var(--borde)]">
                     <span className={`w-24 shrink-0 self-start text-center px-1.5 py-0.5 rounded text-[11px] font-semibold ${TIPO[m.tipo]?.cls ?? "bg-gray-100"}`}>{TIPO[m.tipo]?.t ?? m.tipo}</span>
                     <span className="flex-1 min-w-0">
@@ -226,7 +227,7 @@ export default function Chat() {
                 const mismoAutor = !nuevoDia && i > 0 && mensajes[i - 1].autor_id === m.autor_id;
                 return (
                   <Fragment key={m.id}>
-                    {nuevoDia && <div className="text-center text-xs text-[var(--tenue)] my-2 capitalize">{diaTxt(m.creado_en)}</div>}
+                    {nuevoDia && <div className="text-center text-xs text-[var(--tenue)] my-2 first-letter:uppercase">{diaTxt(m.creado_en)}</div>}
                     <div className={`group flex ${mio ? "justify-end" : "justify-start"}`}>
                       <div className={`max-w-[80%] rounded-lg px-3 py-1.5 ${mio ? "bg-[var(--acento)] text-white" : "bg-[var(--resalte)]"} ${m.borrado ? "opacity-60 italic" : ""}`}>
                         {!mio && !mismoAutor && !canal.startsWith("dm:") && <div className="text-xs font-semibold text-[var(--acento)]">{nombreDe(m.autor_id)}</div>}

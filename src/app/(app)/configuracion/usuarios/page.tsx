@@ -1,5 +1,6 @@
 "use client";
 /** Configuración > Usuarios: alta de usuarios (p. ej. uno por sucursal), rol, sucursales, contraseña y estado. */
+import { confirmar, pedirTexto } from "@/lib/dialogos";
 import { useCallback, useEffect, useState } from "react";
 import { TEMAS, aplicarTema } from "@/lib/temas";
 import { supabase, mensajeError } from "@/lib/supabase/client";
@@ -88,8 +89,8 @@ export default function Usuarios() {
       setForm(vacio);
   };
 
-  const cambiarContrasena = (u: Usuario) => {
-    const c = window.prompt(`Nueva contraseña para ${u.nombre} (mínimo 8 caracteres)`);
+  const cambiarContrasena = async (u: Usuario) => {
+    const c = await pedirTexto(`Nueva contraseña para ${u.nombre}`, { etiqueta: "Contraseña (mínimo 8 caracteres)", campo: "contrasena", minimo: 8, aceptar: "Guardar" });
     if (!c) return;
     if (c.length < 8) { setMsg({ tipo: "error", texto: "La contraseña debe tener al menos 8 caracteres." }); return; }
     ejecutar(() => llamar({ accion: "actualizar", user_id: u.user_id, contrasena: c }), `Contraseña de ${u.nombre} actualizada.`);
@@ -99,8 +100,8 @@ export default function Usuarios() {
     ejecutar(() => llamar({ accion: "actualizar", user_id: u.user_id, activo: !u.activo }),
       u.activo ? `${u.nombre} desactivado: ya no puede iniciar sesión.` : `${u.nombre} activado.`);
 
-  const cerrarSesion = (u: Usuario) => {
-    if (!window.confirm(`¿Cerrar la sesión de ${u.nombre}? Si está trabajando, lo que no haya guardado se perderá.`)) return;
+  const cerrarSesion = async (u: Usuario) => {
+    if (!(await confirmar(`¿Cerrar la sesión de ${u.nombre}?\nSi está trabajando, lo que no haya guardado se perderá.`, { aceptar: "Cerrar sesión", peligro: true }))) return;
     ejecutar(async () => {
       const { error } = await supabase().rpc("cerrar_sesion_usuario", { p: { user_id: u.user_id } });
       if (error) throw error;

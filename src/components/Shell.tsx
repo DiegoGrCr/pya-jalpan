@@ -1,9 +1,10 @@
 "use client";
 /**
  * Estructura común: barra superior + menú lateral por módulos + ruta (breadcrumb).
- * Los módulos siguen el mismo orden que usa el personal hoy:
- * Inicio · Compras · Inventarios · Ventas · Finanzas · Créditos · Reportes · Configuración.
+ * Inicio · Agenda · Chat · Compras · Inventarios · Ventas · Cobranza (lo que deben) · Caja (el dinero del día) ·
+ * Reportes · Configuración. «Facturar ventas» y «Notas de crédito» no salen hasta que exista el timbrado.
  */
+import Dialogos from "@/components/Dialogos";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -36,30 +37,28 @@ export const MENU: Grupo[] = [
     { texto: "Ajustes y conteo", href: "/inventarios/ajustes" },
   ] },
   { texto: "Ventas", icono: "ventas", items: [
-    { texto: "Clientes", href: "/ventas/clientes" },
-    { texto: "Cotizaciones", href: "/ventas/cotizaciones" },
-    { texto: "Apartados", href: "/ventas/apartados" },
-    { texto: "Lista de ventas", href: "/ventas/lista" },
-    { texto: "Devoluciones", href: "/ventas/devoluciones" },
     { texto: "Capturar venta", href: "/ventas/capturar" },
     { texto: "Punto de venta", href: "/pos" },
+    { texto: "Lista de ventas", href: "/ventas/lista" },
+    { texto: "Cotizaciones", href: "/ventas/cotizaciones" },
+    { texto: "Apartados", href: "/ventas/apartados" },
+    { texto: "Devoluciones", href: "/ventas/devoluciones" },
+    { texto: "Clientes", href: "/ventas/clientes" },
   ] },
-  { texto: "Finanzas", icono: "finanzas", items: [
+  { texto: "Cobranza", icono: "creditos", items: [
     { texto: "Cuentas por cobrar", href: "/finanzas/cuentas-por-cobrar" },
-    { texto: "Pagos de clientes", href: "/finanzas/pagos" },
+    { texto: "Pagos recibidos", href: "/finanzas/pagos" },
+    { texto: "Estado de cuenta", href: "/creditos/estado-de-cuenta" },
+  ] },
+  { texto: "Caja", icono: "finanzas", items: [
     { texto: "Corte de caja", href: "/finanzas/corte" },
     { texto: "Gastos", href: "/finanzas/gastos" },
-  ] },
-  { texto: "Créditos", icono: "creditos", items: [
-    { texto: "Estado de cuenta de clientes", href: "/creditos/estado-de-cuenta" },
-    { texto: "Facturar ventas", href: "/creditos/facturar" },
-    { texto: "Notas de crédito", href: "/creditos/notas-de-credito" },
   ] },
   { texto: "Reportes", icono: "reportes", items: [
     { texto: "Ventas", href: "/reportes/ventas" },
     { texto: "Resumen contable", href: "/reportes/contable" },
     { texto: "Inventarios", href: "/reportes/inventarios" },
-    { texto: "Cobranza", href: "/reportes/cobranza" },
+    { texto: "Cobros por periodo", href: "/reportes/cobranza" },
   ] },
   { texto: "Configuración", icono: "configuracion", items: [
     { texto: "Empresa y documentos", href: "/configuracion/empresa" },
@@ -78,6 +77,10 @@ export function rutaDe(path: string): string[] {
     const it = g.items?.find((i) => path === i.href || path.startsWith(i.href + "/"));
     if (it) return [g.texto, it.texto];
   }
+  // Fuera del menú: el detalle de una venta (/ventas/<id>) y lo que espera el timbrado
+  if (path.startsWith("/ventas/")) return ["Ventas", "Lista de ventas"];
+  if (path === "/creditos/facturar") return ["Facturación", "Facturar ventas"];
+  if (path === "/creditos/notas-de-credito") return ["Facturación", "Notas de crédito"];
   return [];
 }
 
@@ -106,7 +109,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
-  useEffect(() => { setMenuMovil(false); }, [path]);
+  useEffect(() => {
+    setMenuMovil(false);
+    const grupo = rutaDe(path)[0];
+    if (grupo) setAbierto(grupo);   // al llegar por un enlace, el menú muestra dónde estás
+  }, [path]);
 
   // Avisos del menú: pendientes de la Agenda (envíos por programar, atrasados y los de hoy).
   // Se revisan al cambiar de pantalla y cada 2 minutos; si falta la migración de la agenda, no se muestra nada.
@@ -179,8 +186,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
       <CamposDecimales />
-      <header className="h-12 flex items-center gap-3 px-3 text-white" style={{ background: "var(--barra)" }}>
-        <button className="sm:hidden text-xl relative" onClick={() => setMenuMovil((v) => !v)} aria-label={pendientesAgenda > 0 ? `Menú (Agenda: ${textoAvisoAgenda})` : "Menú"}>☰
+      <Dialogos />
+      <header className="sticky top-0 z-30 h-12 flex items-center gap-3 px-3 text-white" style={{ background: "var(--barra)" }}>
+        <button className="sm:hidden text-xl relative" onClick={() => setMenuMovil((v) => !v)} aria-expanded={menuMovil} aria-label={pendientesAgenda > 0 ? `Menú (Agenda: ${textoAvisoAgenda})` : "Menú"}>☰
           {pendientesAgenda + noLeidosChat > 0 && <span className="absolute -top-1 -right-2 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-4 text-center">{pendientesAgenda + noLeidosChat}</span>}</button>
         <Link href="/" className="font-semibold tracking-wide flex items-center gap-2">
           <img src="/logo-sistema.svg" alt="" width={24} height={24} className="shrink-0" />{NOMBRE_SISTEMA}</Link>
@@ -191,14 +199,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <MenuCuenta nombre={usuario} rol={rol} onSalir={salir} />
       </header>
       <div className="h-8 flex items-center px-4 text-sm text-white" style={{ background: "var(--acento)" }}>
-        {ruta.length ? ruta.map((r, i) => <span key={i}>{i > 0 && " › "}{r}</span>) : "Inicio"}
+        {ruta.length ? ruta.map((r, i) => <span key={i}>{i > 0 && <span className="mx-1.5 opacity-70">›</span>}{r}</span>) : "Inicio"}
       </div>
 
       <div className="flex flex-1 min-h-0">
+        {menuMovil && <div className="sm:hidden fixed inset-0 top-12 z-20 bg-black/40" onClick={() => setMenuMovil(false)} />}
         <nav
-          className={`${menuMovil ? "block" : "hidden"} sm:block w-56 shrink-0 text-sm absolute sm:static z-20 h-[calc(100vh-5rem)] sm:h-auto overflow-y-auto`}
+          className={`${menuMovil ? "block" : "hidden"} sm:block w-56 shrink-0 text-sm fixed top-12 bottom-0 left-0 sm:static z-20 overflow-y-auto sm:overflow-visible`}
           style={{ background: "var(--menu)", color: "var(--menu-texto)" }}
         >
+          {/* En computadora el menú se queda a la vista al bajar en pantallas largas */}
+          <div className="sm:sticky sm:top-12 sm:max-h-[calc(100vh-3rem)] sm:overflow-y-auto">
           {MENU.map((g) => {
             const activo = ruta[0] === g.texto;
             const contenido = (
@@ -228,11 +239,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   </button>
                 )}
                 {g.items && abierto === g.texto && (
-                  <div style={{ background: "#e9edf1", color: "var(--texto)" }}>
+                  <div style={{ background: "var(--fondo)", color: "var(--texto)" }}>
                     {g.items.filter((it) => !soloConsulta || !SOLO_OPERACION.includes(it.href)).map((it) => (
                       <Link key={it.href} href={it.href}
-                        className={`block pl-9 pr-3 py-2 hover:bg-white ${path.startsWith(it.href) ? "font-semibold bg-white" : ""}`}>
-                        » {it.texto}
+                        className={`block pl-12 pr-3 py-2 border-l-4 hover:bg-[var(--panel)] ${ruta[0] === g.texto && ruta[1] === it.texto ? "font-semibold bg-[var(--panel)] border-[var(--acento)]" : "border-transparent"}`}>
+                        {it.texto}
                       </Link>
                     ))}
                   </div>
@@ -240,6 +251,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </div>
             );
           })}
+          </div>
         </nav>
         <main className="flex-1 min-w-0 overflow-x-hidden">{children}</main>
       </div>

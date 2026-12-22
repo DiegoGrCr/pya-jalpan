@@ -63,7 +63,7 @@ export default function Devoluciones() {
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
 
-      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr] items-end text-sm">
+      <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr] items-end text-sm">
         <label>Buscar<input className="campo" placeholder="Folio de venta, cliente, producto o motivo" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
         <label>Desde<input type="date" className="campo" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
         <label>Hasta<input type="date" className="campo" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
@@ -86,7 +86,7 @@ export default function Devoluciones() {
           <tbody>
             {cargando && !filas.length && <EsqueletoFilas columnas={8} />}
             {filas.map((x, i) => (
-              <tr key={x.id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "#f7f9fb" }}>
+              <tr key={x.id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "var(--cebra)" }}>
                 <td className="p-2 whitespace-nowrap">{fechaMx(x.fecha)}</td>
                 <td className="pr-3 py-2 whitespace-nowrap">{x.ventas ? <Link className="underline" href={`/ventas/${x.ventas.id}`}>{x.ventas.serie} {x.ventas.folio}</Link> : "—"}
                   <div className="text-xs text-[var(--tenue)]">{x.ventas?.sucursales ? `${x.ventas.sucursales.codigo} - ${x.ventas.sucursales.nombre}` : ""}</div></td>

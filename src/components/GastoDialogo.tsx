@@ -1,6 +1,6 @@
 "use client";
 /**
- * Captura de un gasto: desde el corte de caja (sucursal fija) y desde Finanzas › Gastos (se elige la sucursal;
+ * Captura de un gasto: desde el corte de caja (sucursal fija) y desde Caja › Gastos (se elige la sucursal;
  * p. ej. sueldos, rentas o impuestos que se pagan por transferencia desde matriz).
  * Categorías por grupo (fijos / variables) con la explicación de la contadora; forma de pago, fecha (no anterior al
  * último corte cerrado de la sucursal), proveedor y factura. Lo guarda registrar_retiro (tipo «gasto»).

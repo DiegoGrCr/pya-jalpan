@@ -162,12 +162,12 @@ export default function Existencias() {
         <div className="flex gap-3 items-center text-sm">
           <Link href="/inventarios/hoja" className="underline">Hoja de bodega</Link>
           <Link href="/configuracion/sucursales" className="underline">Administrar almacenes</Link>
-          <button className="btn-primario" onClick={exportar}>Exportar a Excel</button>
+          <button className="btn-secundario" onClick={exportar}>Exportar a Excel</button>
         </div>
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
 
-      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] items-end text-sm">
+      <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] items-end text-sm">
         <label>Buscar<input className="campo" placeholder="SKU, nombre, formato o código de barras" value={f.texto} onChange={(e) => set("texto", e.target.value)} /></label>
         <label>Almacén
           <select className="campo" value={f.almacen_id} onChange={(e) => set("almacen_id", e.target.value)}>
@@ -216,7 +216,7 @@ export default function Existencias() {
           <tbody>
             {cargando && !filas.length && <EsqueletoFilas columnas={5 + columnas.length} />}
             {filas.map((x, i) => (
-              <tr key={x.producto_id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "#f7f9fb", opacity: x.activo ? 1 : 0.6 }}>
+              <tr key={x.producto_id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "var(--cebra)", opacity: x.activo ? 1 : 0.6 }}>
                 <td className="p-2 font-mono whitespace-nowrap">{x.sku}</td>
                 <td className="py-1.5 pr-3">{nombreConCaja(x.nombre, x.m2_por_caja, x.formato)}{!x.activo && " (inactivo)"}
                   <div className="text-xs text-[var(--tenue)]">{x.categoria}</div></td>

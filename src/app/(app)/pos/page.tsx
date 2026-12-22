@@ -7,12 +7,14 @@
  * - Cobro mixto con cambio (F8). Confirmación en una sola RPC idempotente.
  * - Sin modo offline: si se cae la conexión avisa y conserva el carrito en este equipo.
  */
+import Link from "next/link";
+import { confirmar as preguntar, pedirTexto } from "@/lib/dialogos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Decimal from "decimal.js";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { elegirSucursal, sucursalPredeterminada } from "@/lib/usuarios";
 import {
-  TIPO_VENTA, ProductoVenta, UnidadVenta, aBase, ajustarCantidad, nombreConCaja, calcularPartida, cantidadValida, equivalencia, fmtCantidad, fmtImporte, mxn, mxnPrecio, unidadesNecesarias,
+  ProductoVenta, UnidadVenta, aBase, ajustarCantidad, nombreConCaja, calcularPartida, cantidadValida, equivalencia, fmtCantidad, fmtImporte, mxn, mxnPrecio, unidadesNecesarias,
 } from "@/lib/unidades";
 
 interface Linea {
@@ -192,10 +194,10 @@ export default function PuntoDeVenta() {
     actualizar(l.uid, { unidadId, precio: u.precio ?? "0" });
   };
 
-  const calculadora = (l: Linea) => {
+  const calculadora = async (l: Linea) => {
     const u = l.producto.unidades.find((x) => x.id === l.unidadId)!;
-    const req = prompt(`¿Cuántos ${l.producto.unidad_base} necesita el cliente?`);
-    if (!req || isNaN(Number(req))) return;
+    const req = await pedirTexto(`¿Cuántos ${l.producto.unidad_base} necesita el cliente?`, { etiqueta: l.producto.unidad_base, campo: "numero", aceptar: "Calcular" });
+    if (!req) return;
     const r = unidadesNecesarias(req, u, l.producto.permite_fraccion);
     actualizar(l.uid, { cantidad: r.unidades.toString() });
   };
@@ -243,7 +245,7 @@ export default function PuntoDeVenta() {
   };
 
   return (
-    <div className="p-4 flex flex-col gap-3 min-h-[calc(100vh-5rem)]">
+    <div className="p-3 sm:p-5 flex flex-col gap-4 min-h-[calc(100vh-5rem)]">
       {!enLinea && (
         <div role="alert" className="rounded-md bg-red-600 text-white px-4 py-3 font-semibold">
           Sin conexión a internet. No se pueden confirmar ventas. Tu carrito se conserva en este equipo; reintenta al volver la conexión.
@@ -303,12 +305,12 @@ export default function PuntoDeVenta() {
           ref={buscarRef} autoFocus value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && resultados[0]) agregar(resultados[0]); }}
           placeholder="Buscar por nombre, SKU o escanear código de barras…"
-          className="w-full rounded-md border px-3 py-2 text-lg bg-[var(--panel)]"
+          className="campo !px-3 !py-2 text-lg"
         />
         {resultados.length > 0 && (
-          <ul className="absolute z-10 mt-1 w-full rounded-md border bg-[var(--panel)] shadow max-h-80 overflow-auto">
+          <ul className="absolute z-10 mt-1 w-full rounded-md border border-[var(--borde)] bg-[var(--panel)] shadow max-h-80 overflow-auto">
             {resultados.map((p) => (
-              <li key={p.id} className="px-3 py-2 hover:bg-[var(--resalte)] cursor-pointer flex justify-between" onClick={() => agregar(p)}>
+              <li key={p.id} className="px-3 py-2 hover:bg-[var(--resalte)] cursor-pointer flex justify-between gap-3" onClick={() => agregar(p)}>
                 <span><b>{p.sku}</b> · {nombreConCaja(p.nombre, p.m2_por_caja, p.formato)}</span>
                 <span className="text-sm opacity-80">
                   Exist.: {fmtCantidad(existencias[p.id] ?? 0)} {p.unidad_base}
@@ -319,10 +321,10 @@ export default function PuntoDeVenta() {
         )}
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left opacity-80">
-            <tr><th>Producto</th><th>Unidad</th><th>Cantidad</th><th>Equivalencia</th><th>Precio</th><th>Desc.</th><th className="text-right">Importe</th><th></th></tr>
+      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] overflow-x-auto">
+        {carrito.lineas.length > 0 && <table className="w-full text-sm min-w-[820px]">
+          <thead className="text-left" style={{ color: "var(--acento)" }}>
+            <tr>{["Producto", "Unidad", "Cantidad", "Equivalencia", "Precio", "Desc."].map((t) => <th key={t} className="p-2 font-normal">{t}</th>)}<th className="p-2 font-normal text-right">Importe</th><th></th></tr>
           </thead>
           <tbody>
             {carrito.lineas.map((l, i) => {
@@ -331,13 +333,13 @@ export default function PuntoDeVenta() {
               const sinExistencia = l.producto.tipo === "producto" && ex !== undefined && aBase(l.cantidad || 0, u.factor).gt(ex);
               const invalida = !cantidadValida(l.cantidad || 0, l.producto.permite_fraccion, u.factor);
               return (
-                <tr key={l.uid} className="border-t">
-                  <td className="py-2">
+                <tr key={l.uid} className="border-t border-[var(--borde)] [&>td]:p-2">
+                  <td>
                     {nombreConCaja(l.producto.nombre, l.producto.m2_por_caja, l.producto.formato)}
-                    {sinExistencia && <div className="text-xs text-red-600">Sin existencia suficiente: se venderá con aviso</div>}
+                    {sinExistencia && <div className="text-xs text-[var(--peligro)]">Sin existencia suficiente: se venderá con aviso</div>}
                   </td>
                   <td>
-                    <select value={l.unidadId} onChange={(e) => cambiarUnidad(l, e.target.value)} className="border rounded px-1 py-1 bg-[var(--panel)]">
+                    <select value={l.unidadId} onChange={(e) => cambiarUnidad(l, e.target.value)} className="border border-[var(--borde)] rounded px-1 py-1 bg-[var(--panel)]">
                       {l.producto.unidades.map((x) => <option key={x.id} value={x.id}>{x.nombre} {x.precio ? `· ${mxnPrecio(x.precio)}` : ""}</option>)}
                     </select>
                   </td>
@@ -348,7 +350,7 @@ export default function PuntoDeVenta() {
                     <button type="button" onClick={() => calculadora(l)} title={`Calcular desde ${l.producto.unidad_base}`} className="ml-1 text-xs underline">
                       {l.producto.unidad_base}→{u.nombre}
                     </button>
-                    {invalida && <div className="text-xs text-red-600">{u.nombre === "M2" ? "Debe equivaler a piezas completas" : `Solo ${u.nombre} completas`}</div>}
+                    {invalida && <div className="text-xs text-[var(--peligro)]">{u.nombre === "M2" ? "Debe equivaler a piezas completas" : `Solo ${u.nombre} completas`}</div>}
                   </td>
                   <td className="whitespace-nowrap">{equivalencia(l.cantidad || 0, u, l.producto.unidad_base)}</td>
                   <td><input value={l.precio} onChange={(e) => actualizar(l.uid, { precio: e.target.value })} className="w-24 border rounded px-1 py-1 bg-[var(--panel)]" /></td>
@@ -356,41 +358,38 @@ export default function PuntoDeVenta() {
                   <td className="text-right">{importes[i] ? mxn(importes[i]!.total) : "—"}</td>
                   <td>
                     <label className="text-xs mr-2"><input type="checkbox" checked={l.entregarAhora} onChange={(e) => actualizar(l.uid, { entregarAhora: e.target.checked })} /> Entrega ahora</label>
-                    <button onClick={() => setCarrito((c) => ({ ...c, lineas: c.lineas.filter((x) => x.uid !== l.uid) }))} aria-label="Quitar" className="text-red-600">✕</button>
+                    <button onClick={() => setCarrito((c) => ({ ...c, lineas: c.lineas.filter((x) => x.uid !== l.uid) }))} aria-label="Quitar" className="text-[var(--peligro)]">✕</button>
                   </td>
                 </tr>
               );
             })}
           </tbody>
-        </table>
-        {carrito.lineas.length === 0 && <p className="py-8 text-center opacity-60">Escanea o busca un producto para comenzar.</p>}
-      </div>
+        </table>}
+        {carrito.lineas.length === 0 && <p className="px-4 py-10 text-center text-[var(--tenue)]">Escanea o busca un producto para comenzar.</p>}
+      </section>
 
-      <footer className="mt-auto flex flex-wrap items-end justify-between gap-4 border-t pt-3">
-        <div className="flex gap-2 items-center">
-          <label>Tipo:</label>
-          <select value={carrito.tipo} onChange={(e) => setCarrito((c) => ({ ...c, tipo: e.target.value as Carrito["tipo"] }))} className="border rounded px-2 py-1 bg-[var(--panel)]">
-            <option value="contado">{TIPO_VENTA.contado.largo}</option>
-          </select>
-          <button onClick={() => { if (confirm("¿Vaciar el carrito?")) setCarrito(nuevoCarrito()); }} className="text-sm underline">Vaciar</button>
+      <footer className="mt-auto flex flex-wrap items-end justify-between gap-4 border-t border-[var(--borde)] pt-3">
+        <div className="text-sm text-[var(--tenue)]">
+          Aquí se cobra completo. Si paga después, usa <Link className="underline" href="/ventas/capturar">Capturar venta</Link>.
+          {carrito.lineas.length > 0 && <div className="mt-2"><button onClick={async () => { if (await preguntar("¿Vaciar el carrito?", { aceptar: "Vaciar", peligro: true })) setCarrito(nuevoCarrito()); }} className="btn-secundario">Vaciar carrito</button></div>}
         </div>
-        <div className="text-right">
-          <div className="text-sm opacity-80">Subtotal {mxn(subtotal)} · Impuestos {mxn(impuestos)}</div>
+        <div className="text-right ml-auto">
+          {impuestos.gt(0) && <div className="text-sm text-[var(--tenue)]">Subtotal {mxn(subtotal)} · Impuestos {mxn(impuestos)}</div>}
           <div className="text-3xl font-bold">{mxn(total)}</div>
-          {carrito.lineas.some((l) => !(Number(l.precio) > 0)) && <div className="text-sm text-amber-300">Hay productos sin precio: escríbelo para cobrar.</div>}
+          {carrito.lineas.some((l) => !(Number(l.precio) > 0)) && <div className="text-sm text-[var(--peligro)]">Hay productos sin precio: escríbelo para cobrar.</div>}
           <button disabled={!carrito.lineas.length || lineasInvalidas.length > 0} onClick={pedirCobro}
-            className="mt-2 rounded-md bg-emerald-600 text-white px-6 py-2 text-lg disabled:opacity-40" title="F8">Cobrar</button>
+            className="btn-primario mt-2 text-lg" title="F8">Cobrar</button>
         </div>
       </footer>
 
       {cobrando && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal>
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal>
           <div className="bg-[var(--panel)] rounded-lg p-5 w-full max-w-lg flex flex-col gap-3">
             <h2 className="text-lg font-semibold">Cobro · {mxn(total)}</h2>
             <div className="text-sm">Cliente: <b>{carrito.clienteNombre}</b></div>
             {pagos.map((p, i) => (
               <div key={i} className="flex gap-2">
-                <select value={p.forma} onChange={(e) => setPagos((ps) => ps.map((x, j) => (j === i ? { ...x, forma: e.target.value as Pago["forma"] } : x)))} className="border rounded px-2 bg-[var(--panel)]">
+                <select value={p.forma} onChange={(e) => setPagos((ps) => ps.map((x, j) => (j === i ? { ...x, forma: e.target.value as Pago["forma"] } : x)))} className="border border-[var(--borde)] rounded px-2 bg-[var(--panel)]">
                   {Object.entries(FORMAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
                 <input autoFocus={i === 0} inputMode="decimal" placeholder={pagoAutomatico && i === 0 ? `${fmtImporte(total)} (total)` : "Importe"} value={p.importe}
@@ -406,7 +405,7 @@ export default function PuntoDeVenta() {
             <div className="flex justify-end gap-2">
               <button onClick={() => setCobrando(false)} className="px-4 py-2" title="Esc">Cancelar</button>
               <button disabled={enviando || !enLinea || !carrito.clienteId || (carrito.tipo === "contado" && pagado.lt(total))} onClick={confirmar}
-                className="rounded-md bg-emerald-600 text-white px-5 py-2 disabled:opacity-40">{enviando ? "Confirmando…" : "Confirmar venta"}</button>
+                className="btn-primario">{enviando ? "Confirmando…" : "Confirmar venta"}</button>
             </div>
           </div>
         </div>

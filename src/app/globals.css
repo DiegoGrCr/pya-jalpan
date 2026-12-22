@@ -16,6 +16,7 @@
   --menu-texto: #d4e6e2;
   --menu-activo: #1c4440;
   --barra: #0b2f2c;           /* barra superior */
+  --cebra: color-mix(in srgb, var(--fondo) 45%, var(--panel));   /* renglones alternos: siguen el tema */
 }
 
 @theme inline {
@@ -23,7 +24,7 @@
   --font-mono: var(--font-geist-mono);
 }
 
-html { color-scheme: light; }
+html { color-scheme: light; scroll-padding-top: 4rem; }
 
 body {
   background: var(--fondo);
@@ -51,9 +52,21 @@ body {
 
 .btn-primario {
   background: var(--acento); color: var(--acento-texto);
-  border-radius: 999px; padding: 8px 22px; font-weight: 600;
+  border-radius: 999px; padding: 8px 22px; font-weight: 600; white-space: nowrap;
 }
-.btn-primario:disabled { opacity: .45; }
+.btn-secundario {
+  background: var(--panel); color: var(--acento); border: 1px solid var(--borde);
+  border-radius: 999px; padding: 7px 16px; font-size: .875rem; white-space: nowrap;
+}
+.btn-secundario:hover:not(:disabled) { border-color: var(--acento); }
+.btn-primario:disabled, .btn-secundario:disabled { opacity: .45; }
+button:not(:disabled), select:not(:disabled), input[type="checkbox"]:not(:disabled) { cursor: pointer; }
+
+/* En celular los filtros van en dos columnas (el primero, casi siempre «Buscar», a todo lo ancho) */
+@media (max-width: 639px) {
+  .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filtros > :first-child { grid-column: 1 / -1; }
+}
 
 /* Selector de archivo: el botón «Seleccionar archivo» se ve como botón en todas las pantallas */
 input[type="file"]::file-selector-button {

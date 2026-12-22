@@ -107,8 +107,8 @@ export default function ReporteCobranza() {
   return (
     <div className="p-3 sm:p-5 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-xl font-semibold">Reporte de cobranza</h1>
-        <button className="px-3 py-2 rounded border border-[var(--borde)] text-sm" disabled={!pagos?.length} onClick={excel}>Descargar Excel</button>
+        <h1 className="text-xl font-semibold">Cobros por periodo</h1>
+        <button className="btn-secundario" disabled={!pagos?.length} onClick={excel}>Exportar a Excel</button>
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 flex flex-wrap gap-3 items-end text-sm">
@@ -146,12 +146,12 @@ export default function ReporteCobranza() {
           <aside className="flex flex-col gap-4 text-sm">
             <div className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3">
               <h2 className="font-medium mb-1">Por forma de pago</h2>
-              {r.porForma.map(([k, v]) => <div key={k} className="flex justify-between px-2 py-1 odd:bg-[#f4f7f6]"><span>{FORMAS_PAGO[k] ?? k}</span><span>{$(v)}</span></div>)}
+              {r.porForma.map(([k, v]) => <div key={k} className="flex justify-between px-2 py-1 odd:bg-[var(--cebra)]"><span>{FORMAS_PAGO[k] ?? k}</span><span>{$(v)}</span></div>)}
               {!r.porForma.length && <div className="text-[var(--tenue)]">—</div>}
             </div>
             {r.porSucursal.length > 1 && <div className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3">
               <h2 className="font-medium mb-1">Por sucursal</h2>
-              {r.porSucursal.map(([k, v]) => <div key={k} className="flex justify-between px-2 py-1 odd:bg-[#f4f7f6]"><span>{k}</span><span>{$(v)}</span></div>)}
+              {r.porSucursal.map(([k, v]) => <div key={k} className="flex justify-between px-2 py-1 odd:bg-[var(--cebra)]"><span>{k}</span><span>{$(v)}</span></div>)}
             </div>}
             {r.porDia.length > 0 && <div className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3">
               <h2 className="font-medium mb-2">Por día</h2>
@@ -166,7 +166,7 @@ export default function ReporteCobranza() {
           </aside>
         </div>
       )}
-      <p className="text-xs text-[var(--tenue)]">Cobranza = pagos registrados después de la venta (abonos a notas a crédito o que quedaron con saldo). Lo cobrado al vender está en Pagos de clientes y en el Resumen contable.</p>
+      <p className="text-xs text-[var(--tenue)]">Cobranza = pagos registrados después de la venta (abonos a notas a crédito o que quedaron con saldo). Lo cobrado al vender está en Pagos recibidos y en el Resumen contable.</p>
     </div>
   );
 }

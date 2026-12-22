@@ -1,6 +1,6 @@
 "use client";
 /**
- * Finanzas › Pagos de clientes: todo lo cobrado en un periodo (pagos de notas al vender y abonos posteriores),
+ * Cobranza › Pagos recibidos: todo lo cobrado en un periodo (pagos de notas al vender y abonos posteriores),
  * con filtros, totales por forma de pago y Excel. «+ Registrar pago» reparte un pago entre las notas del cliente.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -103,15 +103,15 @@ export default function PagosClientes() {
   return (
     <div className="p-3 sm:p-5 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-xl font-semibold">Pagos de clientes</h1>
+        <h1 className="text-xl font-semibold">Pagos recibidos</h1>
         <div className="flex gap-2">
-          <button className="px-3 py-2 rounded border border-[var(--borde)] text-sm" disabled={!filas.length} onClick={excel}>Descargar Excel</button>
+          <button className="btn-secundario" disabled={!filas.length} onClick={excel}>Exportar a Excel</button>
           {!solo && <button className="btn-primario" onClick={() => setDialogo(true)}>+ Registrar pago</button>}
         </div>
       </div>
       {msg && <div role={msg.tipo === "ok" ? "status" : "alert"} className={`rounded px-4 py-2 ${msg.tipo === "ok" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{msg.texto}</div>}
 
-      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6 items-end text-sm">
+      <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6 items-end text-sm">
         <label className="lg:col-span-2">Buscar<input className="campo" placeholder="Nota, cliente o referencia" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
         <label>Desde<input type="date" className="campo" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
         <label>Hasta<input type="date" className="campo" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
@@ -141,7 +141,7 @@ export default function PagosClientes() {
             <tbody>
               {cargando && !filas.length && <EsqueletoFilas columnas={6} />}
               {filas.map((x, i) => (
-                <tr key={x.id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "#f7f9fb" }}>
+                <tr key={x.id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "var(--cebra)" }}>
                   <td className="p-2 whitespace-nowrap">{fechaMx(x.fecha)}</td>
                   <td className="py-2 whitespace-nowrap">{x.ventas ? <Link className="underline" href={`/ventas/${x.ventas.id}`}>{x.ventas.serie} {x.ventas.folio}</Link> : "—"}
                     <span className="text-xs text-[var(--tenue)]"> {x.ventas?.sucursales?.codigo}</span></td>
@@ -160,7 +160,7 @@ export default function PagosClientes() {
             <div className="text-xs text-[var(--tenue)]">{filas.length} pago{filas.length === 1 ? "" : "s"}</div></div>
           <div>
             <h2 className="font-medium mb-1">Por forma de pago</h2>
-            {porForma.map(([f, v]) => <div key={f} className="flex justify-between px-2 py-1 odd:bg-[#f4f7f6]"><span>{FORMAS_PAGO[f] ?? f}</span><span>{$(v)}</span></div>)}
+            {porForma.map(([f, v]) => <div key={f} className="flex justify-between px-2 py-1 odd:bg-[var(--cebra)]"><span>{FORMAS_PAGO[f] ?? f}</span><span>{$(v)}</span></div>)}
             {!porForma.length && <div className="text-[var(--tenue)]">—</div>}
           </div>
           <p className="text-xs text-[var(--tenue)]">«Saldo a favor» y «Anticipo de apartado» no son dinero nuevo: ya se cobraron antes.</p>

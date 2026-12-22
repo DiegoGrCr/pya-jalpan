@@ -1,10 +1,11 @@
 "use client";
 /**
- * Finanzas › Corte de caja (por sucursal, normalmente semanal).
+ * Caja › Corte de caja (por sucursal, normalmente semanal).
  * Corte en curso (por omisión desde el último corte hasta hoy; las fechas se pueden elegir): ventas (folio, cliente, cómo se pagó, estatus), entradas por forma de pago,
  * devoluciones, retiros y gastos; cuadre de efectivo como lo pide la contadora. Se cierra con el efectivo contado.
  * Se imprime o se exporta a Excel (en curso y cortes anteriores).
  */
+import { confirmar } from "@/lib/dialogos";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { elegirSucursal, sucursalPredeterminada } from "@/lib/usuarios";
@@ -269,14 +270,14 @@ export default function CorteCaja() {
     } catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setTrabajando(false); }
   };
   const cancelarRetiro = async (x: Retiro, que?: string) => {
-    if (!window.confirm(`¿Cancelar ${que ?? ("categoria" in x ? "el gasto" : "referencia" in x ? "la devolución" : "el retiro")} de ${$(x.importe)} (${x.concepto})?`)) return;
+    if (!(await confirmar(`¿Cancelar ${que ?? ("categoria" in x ? "el gasto" : "referencia" in x ? "la devolución" : "el retiro")} de ${$(x.importe)} (${x.concepto})?`, { aceptar: "Sí, cancelar", cancelar: "Volver", peligro: true }))) return;
     const { error } = await supabase().rpc("cancelar_retiro", { p_id: x.id });
     if (error) { setMsg({ tipo: "error", texto: mensajeError(error) }); return; }
     await cargar();
   };
   const cerrar = async () => {
     if (!r || contado === "") return;
-    if (!window.confirm(`¿Cerrar el corte?\n\nDel ${fechaMx(r.desde)} al ${fechaMx(r.hasta)}\nTotal general: ${$(r.total_general)}${r.efectivo_inicial !== undefined ? `\nEfectivo inicial: ${$(r.efectivo_inicial)}` : ""}\nEfectivo esperado: ${$(r.efectivo_esperado)}\nEfectivo contado: ${$(contado)}\nDiferencia: ${$(diferencia ?? 0)}`)) return;
+    if (!(await confirmar(`¿Cerrar el corte?\nDel ${fechaMx(r.desde)} al ${fechaMx(r.hasta)}\nTotal general: ${$(r.total_general)}${r.efectivo_inicial !== undefined ? `\nEfectivo inicial: ${$(r.efectivo_inicial)}` : ""}\nEfectivo esperado: ${$(r.efectivo_esperado)}\nEfectivo contado: ${$(contado)}\nDiferencia: ${$(diferencia ?? 0)}`, { aceptar: "Cerrar corte" }))) return;
     setTrabajando(true);
     try {
       const { data, error } = await supabase().rpc("cerrar_corte", { p: { idempotency_key: clave, sucursal_id: sucursal, efectivo_contado: contado, notas: notas || null, ...(fechas ?? {}),
@@ -355,7 +356,7 @@ export default function CorteCaja() {
             <div>
               <div className="flex justify-between items-center mb-1 gap-3">
                 <h2 className="font-medium">Ingresos de efectivo <span className="font-normal text-xs text-[var(--tenue)]">(cambio que le traen a la sucursal)</span></h2>
-                <button className="btn-primario" onClick={() => nuevoMov("ingreso")}>+ Registrar ingreso</button>
+                <button className="btn-secundario" onClick={() => nuevoMov("ingreso")}>+ Registrar ingreso</button>
               </div>
               {r.ingresos.length === 0 ? <div className="text-sm text-[var(--tenue)]">Sin ingresos en este corte.</div> : (
                 <table className="w-full text-sm"><tbody>
@@ -375,7 +376,7 @@ export default function CorteCaja() {
           <div>
             <div className="flex justify-between items-center mb-1">
               <h2 className="font-medium">Retiros de efectivo</h2>
-              <button className="btn-primario" onClick={() => nuevoMov("retiro")}>+ Registrar retiro</button>
+              <button className="btn-secundario" onClick={() => nuevoMov("retiro")}>+ Registrar retiro</button>
             </div>
             {r.retiros.length === 0 ? <div className="text-sm text-[var(--tenue)]">Sin retiros en este corte.</div> : (
               <table className="w-full text-sm"><tbody>
@@ -394,7 +395,7 @@ export default function CorteCaja() {
           <div>
             <div className="flex justify-between items-center mb-1">
               <h2 className="font-medium">Gastos</h2>
-              <button className="btn-primario" onClick={() => nuevoMov("gasto")}>+ Registrar gasto</button>
+              <button className="btn-secundario" onClick={() => nuevoMov("gasto")}>+ Registrar gasto</button>
             </div>
             {!r.gastos?.length ? <div className="text-sm text-[var(--tenue)]">Sin gastos en este corte.</div> : (
               <table className="w-full text-sm"><tbody>
@@ -416,7 +417,7 @@ export default function CorteCaja() {
             <div>
               <div className="flex justify-between items-center mb-1 gap-3">
                 <h2 className="font-medium">Devoluciones sin venta <span className="font-normal text-xs text-[var(--tenue)]">(notas que no están en el sistema)</span></h2>
-                {puedeDevolver && <button className="btn-primario" onClick={() => nuevoMov("devolucion")}>+ Registrar devolución</button>}
+                {puedeDevolver && <button className="btn-secundario" onClick={() => nuevoMov("devolucion")}>+ Registrar devolución</button>}
               </div>
               {!r.devoluciones_sin_venta?.length ? <div className="text-sm text-[var(--tenue)]">Sin devoluciones sin venta en este corte.</div> : (
                 <table className="w-full text-sm"><tbody>
@@ -438,7 +439,7 @@ export default function CorteCaja() {
             <div className="text-sm">
               <h2 className="font-medium mb-1">Por forma de pago</h2>
               {FORMAS.map((f) => (
-                <div key={f} className="flex justify-between px-2 py-1 odd:bg-[#f4f7f6]"><span>{FORMAS_PAGO[f]}</span><span>{$(r.por_forma?.[f] ?? 0)}</span></div>
+                <div key={f} className="flex justify-between px-2 py-1 odd:bg-[var(--cebra)]"><span>{FORMAS_PAGO[f]}</span><span>{$(r.por_forma?.[f] ?? 0)}</span></div>
               ))}
               <div className="flex justify-between px-2 py-1.5 mt-1 text-white font-semibold rounded" style={{ background: "var(--acento)" }}><span>Total general</span><span>{$(r.total_general)}</span></div>
               {r.gastos !== undefined && (<>

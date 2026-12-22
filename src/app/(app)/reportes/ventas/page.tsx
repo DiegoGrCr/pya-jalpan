@@ -229,8 +229,8 @@ export default function ReporteVentas() {
   return (
     <div className="p-3 sm:p-5 flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-xl font-semibold" style={{ color: "var(--acento)" }}>Reporte de Ventas</h1>
-        <button className="btn-primario" disabled={!ventas.length} onClick={exportar}>Exportar a Excel</button>
+        <h1 className="text-xl font-semibold">Reporte de ventas</h1>
+        <button className="btn-secundario" disabled={!ventas.length} onClick={exportar}>Exportar a Excel</button>
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
 
@@ -240,7 +240,7 @@ export default function ReporteVentas() {
           <span>Filtros</span><span>{abierto ? "▴" : "▾"}</span>
         </button>
         {abierto && (
-          <div className="px-4 pb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end">
+          <div className="filtros px-4 pb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end">
             <label>Cliente<input className="campo" placeholder="Nombre o RFC" value={f.cliente} onChange={(e) => set("cliente", e.target.value)} /></label>
             <label>Vendedor (capturó)<Sel k="vendedor_id" opciones={vendedores} /></label>
             <label>Sucursal<Sel k="sucursal_id" opciones={sucursales} todos="Todas" /></label>
@@ -315,7 +315,7 @@ export default function ReporteVentas() {
               <tbody>
                 {grupos.map((g, i) => (
                   <Fragment key={g.clave + i}>
-                    <tr className={`border-b border-[var(--borde)] ${g.detalle.length ? "cursor-pointer hover:bg-[var(--resalte)]" : ""}`} style={{ background: i % 2 ? undefined : "#f7f9fb" }}
+                    <tr className={`border-b border-[var(--borde)] ${g.detalle.length ? "cursor-pointer hover:bg-[var(--resalte)]" : ""}`} style={{ background: i % 2 ? undefined : "var(--cebra)" }}
                       onClick={() => g.detalle.length && setExpandido(expandido === g.clave ? null : g.clave)}>
                       <td className="p-2">{g.detalle.length ? (expandido === g.clave ? "▾ " : "▸ ") : ""}{g.nombre}</td>
                       <td className="pr-3 text-right">{g.ventas.size}</td>
@@ -354,7 +354,7 @@ export default function ReporteVentas() {
               <tbody>
                 {visibles.map((v, i) => {
                   return (
-                    <tr key={v.id} className="border-b border-[var(--borde)]" style={{ background: i % 2 ? undefined : "#f7f9fb" }}>
+                    <tr key={v.id} className="border-b border-[var(--borde)]" style={{ background: i % 2 ? undefined : "var(--cebra)" }}>
                       <td className="p-2 whitespace-nowrap">{v.serie} {v.folio}</td>
                       <td className="pr-3 whitespace-nowrap">{fechaCorta(v.fecha)}</td>
                       <td className="pr-3">{v.cliente}</td>

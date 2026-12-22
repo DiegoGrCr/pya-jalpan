@@ -1,5 +1,6 @@
 "use client";
 /** Formulario de alta/edición de producto (pisos por caja/pieza con precio por m², u otros por unidad). */
+import { confirmar } from "@/lib/dialogos";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -37,7 +38,7 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
   };
   const quitarFoto = async () => {
     if (foto) { setFoto(null); return; }
-    if (!f.id || !f.imagen_url || !window.confirm("¿Quitar la foto de este producto?")) return;
+    if (!f.id || !f.imagen_url || !(await confirmar("¿Quitar la foto de este producto?", { aceptar: "Quitar", peligro: true }))) return;
     setSubiendo(true); setMsg(null);
     try { await quitarFotoProducto(f.id, f.imagen_url); setF((x) => ({ ...x, imagen_url: null })); setMsg({ tipo: "ok", texto: "Foto quitada." }); }
     catch (e) { setMsg({ tipo: "error", texto: mensajeError(e) }); } finally { setSubiendo(false); }
@@ -117,15 +118,13 @@ export default function ProductoForm({ inicial, esNuevo }: { inicial?: Datos; es
 
   /** Elimina si nunca se usó; si ya tiene historial ofrece desactivarlo. */
   const eliminar = async () => {
-    if (!f.id || !window.confirm(`¿Eliminar el producto ${f.sku} · ${f.nombre}? No se puede deshacer.`)) return;
+    if (!f.id || !(await confirmar(`¿Eliminar el producto ${f.sku} · ${f.nombre}?\nNo se puede deshacer.`, { aceptar: "Eliminar", peligro: true }))) return;
     setGuardando(true); setMsg(null);
     try {
       const { error } = await supabase().rpc("eliminar_producto", { p: { id: f.id } });
       if (error) {
         if (/historial|movimientos|documentos|ya se usó/i.test(error.message) && f.activo
-            && window.confirm(`${error.message}
-
-¿Lo desactivo ahora?`)) {
+            && await confirmar(`¿Desactivar el producto?\n${error.message}`, { aceptar: "Desactivar" })) {
           const r = await supabase().rpc("guardar_producto", { p: { ...aPayload(manualCaja ? f : { ...f, precio_caja: "", precio_pieza: "" }), activo: false } });
           if (r.error) throw r.error;
           router.push(`/compras/productos?guardado=${encodeURIComponent(f.sku)}`);

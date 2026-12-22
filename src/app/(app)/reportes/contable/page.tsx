@@ -166,7 +166,7 @@ export default function ResumenContable() {
     <div className="p-3 sm:p-5 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-xl font-semibold">Resumen contable</h1>
-        <button className="btn-primario" disabled={!r || cargando} onClick={excel}>Descargar Excel</button>
+        <button className="btn-secundario" disabled={!r || cargando} onClick={excel}>Exportar a Excel</button>
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
 

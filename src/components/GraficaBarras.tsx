@@ -4,10 +4,11 @@
  * barras delgadas con punta redondeada y tooltip al pasar el puntero.
  */
 import { useState } from "react";
+import { useAnchoGrafica } from "@/lib/anchoGrafica";
 
 export interface Barra { etiqueta: string; valor: number; detalle?: string }
 
-const W = 720, H = 240, M = { izq: 56, der: 12, arr: 12, aba: 28 };
+const H = 240, M = { izq: 56, der: 12, arr: 12, aba: 28 };
 const compacto = (n: number) => Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `${Math.round(n / 1e3)}K` : `${Math.round(n)}`;
 
 /** Paso "bonito" para el eje: 1, 2 o 5 × 10^n */
@@ -22,6 +23,7 @@ export default function GraficaBarras({ datos, formato, color = "var(--acento)",
   datos: Barra[]; formato: (n: number) => string; color?: string; alto?: number; titulo: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  const W = useAnchoGrafica();
   const max = Math.max(0, ...datos.map((d) => d.valor));
   const { tope, paso } = escala(max);
   const ancho = W - M.izq - M.der, altoP = alto - M.arr - M.aba;
@@ -29,7 +31,7 @@ export default function GraficaBarras({ datos, formato, color = "var(--acento)",
   const barra = Math.max(4, Math.min(36, banda - 6));
   const y = (v: number) => M.arr + altoP - (Math.max(v, 0) / tope) * altoP;
   const marcas = Array.from({ length: Math.round(tope / paso) + 1 }, (_, i) => i * paso);
-  const cadaEtiqueta = Math.ceil(datos.length / 12);   // no amontonar etiquetas del eje X
+  const cadaEtiqueta = Math.ceil(datos.length / (W < 500 ? 6 : 12));   // no amontonar etiquetas del eje X
 
   return (
     <div className="relative w-full" role="img" aria-label={`${titulo}: ${datos.map((d) => `${d.etiqueta} ${formato(d.valor)}`).join(", ")}`}>

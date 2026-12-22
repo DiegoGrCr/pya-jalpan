@@ -1,6 +1,6 @@
 "use client";
 /**
- * Finanzas › Cuentas por cobrar: lo que deben los clientes, con antigüedad de saldos
+ * Cobranza › Cuentas por cobrar: lo que deben los clientes, con antigüedad de saldos
  * (por vencer, 1–30, 31–60, 61–90 y más de 90 días vencido), por cliente y sus notas.
  * Acciones: cobrar (reparte el pago entre sus notas), estado de cuenta y Excel.
  */
@@ -116,7 +116,7 @@ export default function CuentasPorCobrar() {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-xl font-semibold">Cuentas por cobrar</h1>
         <div className="flex gap-2">
-          <button className="px-3 py-2 rounded border border-[var(--borde)] text-sm" disabled={!clientes.length} onClick={excel}>Descargar Excel</button>
+          <button className="btn-secundario" disabled={!clientes.length} onClick={excel}>Exportar a Excel</button>
           {!solo && <button className="btn-primario" onClick={() => setCobrar(null)}>+ Registrar pago</button>}
         </div>
       </div>
@@ -158,7 +158,7 @@ export default function CuentasPorCobrar() {
                 {TRAMOS.map((x) => <td key={x.k} className={`py-2 pr-3 text-right whitespace-nowrap ${x.k !== "por_vencer" && c.tramos[x.k] > 0 ? "text-[var(--peligro)] font-semibold" : ""}`}>{c.tramos[x.k] ? $(c.tramos[x.k]) : "—"}</td>)}
                 <td className="py-2 pr-3 text-right font-semibold whitespace-nowrap">{$(c.total)}</td>
                 <td className="pr-2 py-1.5 text-right whitespace-nowrap"><span className="inline-flex gap-1">
-                  {!solo && <button className="px-2 h-7 rounded border border-emerald-600 text-emerald-700 hover:bg-[var(--resalte)] text-xs" title={`Cobrar a ${c.nombre}`} onClick={() => setCobrar({ id: c.id, nombre: c.nombre })}>Cobrar</button>}
+                  {!solo && <button className="px-2 h-7 rounded border border-[var(--acento)] text-[var(--acento)] hover:bg-[var(--resalte)] text-xs" title={`Cobrar a ${c.nombre}`} onClick={() => setCobrar({ id: c.id, nombre: c.nombre })}>Cobrar</button>}
                   <BotonAccion tipo="abrir" titulo={`Estado de cuenta de ${c.nombre}`} href={`/creditos/estado-de-cuenta?cliente=${c.id}`} />
                 </span></td>
               </tr>
@@ -167,7 +167,7 @@ export default function CuentasPorCobrar() {
                 return (
                   <tr key={n.id} className="border-b border-[var(--borde)] bg-[var(--resalte)]/40 text-xs">
                     <td className="py-1.5 pl-8" colSpan={2}><Link className="underline" href={`/ventas/${n.id}`}>{n.serie} {n.folio}</Link> · {n.sucursales?.codigo} · {corta(n.fecha)}
-                      {n.tipo === "credito" ? "" : " · contado con saldo"}</td>
+                      {n.tipo === "credito" ? "" : ""}</td>
                     <td colSpan={TRAMOS.length} className={`pr-3 text-right ${d > 0 ? "text-[var(--peligro)]" : "text-[var(--tenue)]"}`}>
                       {n.vencimiento ? `Vence ${corta(n.vencimiento)}` : "Sin fecha de vencimiento"}{d > 0 ? ` · ${d} día${d === 1 ? "" : "s"} vencida` : ""}</td>
                     <td className="pr-3 text-right">{$(Number(n.saldo))}</td><td />
@@ -179,7 +179,7 @@ export default function CuentasPorCobrar() {
           </tbody>
         </table>
       </section>
-      <p className="text-xs text-[var(--tenue)]">Dale clic al nombre del cliente para ver sus notas. Las notas de contado que quedaron con saldo cuentan los días desde su fecha.</p>
+      <p className="text-xs text-[var(--tenue)]">Dale clic al nombre del cliente para ver sus notas. Las notas «Por cobrar» vencen a los 90 días, o en el plazo que tenga el cliente en su ficha.</p>
 
       {cobrar !== undefined && <DialogoPagoCliente cliente={cobrar} onCerrar={() => setCobrar(undefined)}
         onListo={(t) => { setCobrar(undefined); setMsg({ tipo: "ok", texto: t }); cargar(); }} />}

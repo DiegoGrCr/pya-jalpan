@@ -136,7 +136,7 @@ export default function Productos() {
             <button className="underline" onClick={() => { setProveedor(null); window.history.replaceState(null, "", "/compras/productos"); }}>Ver todos los productos</button></span>
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] items-end text-sm">
+      <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] items-end text-sm">
         <label>Buscar<input className="campo" placeholder="Descripción, SKU, formato o código de barras" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
         <label>Marca
           <select className="campo" value={marca} onChange={(e) => setMarca(e.target.value)}>
@@ -149,13 +149,13 @@ export default function Productos() {
           </select>
         </label>
         <label className="whitespace-nowrap pb-2"><input type="checkbox" checked={inactivos} onChange={(e) => setInactivos(e.target.checked)} /> Ver inactivos</label>
-      </div>
+      </section>
 
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] overflow-x-auto">
         <table className="w-full text-sm min-w-[860px]">
           <thead style={{ color: "var(--acento)" }}>
             <tr className="text-left">
-              <th className="p-2 font-normal w-12"></th><th className="font-normal">SKU</th><th className="font-normal">Descripción</th><th className="font-normal">Marca</th>
+              <th className="p-2 py-3 font-normal w-12"></th><th className="font-normal">SKU</th><th className="font-normal">Descripción</th><th className="font-normal">Marca</th>
               <th className="font-normal">Formato</th><th className="font-normal">Caja</th><th className="font-normal">Precio</th>
               <th className="font-normal text-right pr-2">Existencia</th>{puedeEditar && <th className="pr-2" />}
             </tr>
@@ -163,7 +163,7 @@ export default function Productos() {
           <tbody>
             {cargando && !filas.length && <EsqueletoFilas columnas={puedeEditar ? 9 : 8} />}
             {filasVista.map(({ f, existencia, precioTxt, negativa }, i) => (
-              <tr key={f.id} className="border-t border-[var(--borde)]" style={{ background: i % 2 ? "transparent" : "#f7f9fb", opacity: f.activo ? 1 : 0.5 }}>
+              <tr key={f.id} className="border-t border-[var(--borde)]" style={{ background: i % 2 ? "transparent" : "var(--cebra)", opacity: f.activo ? 1 : 0.5 }}>
                 <td className="p-1.5 pl-2">{f.imagen_url
                   ? <a href={f.imagen_url} target="_blank" rel="noreferrer" title="Ver foto"><img src={f.imagen_url} alt="" loading="lazy" className="w-10 h-10 object-cover rounded border border-[var(--borde)] bg-white" /></a>
                   : <div className="w-10 h-10 rounded bg-[#f1f4f3]" />}</td>

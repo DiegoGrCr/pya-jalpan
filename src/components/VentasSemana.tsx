@@ -4,6 +4,7 @@
  * en barra clara al lado para comparar. Flechas para ir a semanas pasadas. Hora del centro de México.
  */
 import { useEffect, useMemo, useState } from "react";
+import { useAnchoGrafica } from "@/lib/anchoGrafica";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { fmtImporte } from "@/lib/unidades";
 
@@ -47,7 +48,7 @@ async function ventasPorDia(lunes: string, sucursal: string): Promise<Record<str
   }
 }
 
-const W = 720, H = 250, M = { izq: 56, der: 12, arr: 12, aba: 40 };
+const H = 250, M = { izq: 56, der: 12, arr: 12, aba: 40 };
 const compacto = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : `${Math.round(n)}`;
 function escala(max: number) {
   if (max <= 0) return { tope: 1, paso: 1 };
@@ -62,6 +63,7 @@ export default function VentasSemana({ sucursal }: { sucursal: string }) {
   const [datos, setDatos] = useState<Record<string, Dia> | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const W = useAnchoGrafica();
 
   useEffect(() => {
     let vivo = true;
@@ -81,9 +83,11 @@ export default function VentasSemana({ sucursal }: { sucursal: string }) {
 
   const totalAct = filas.reduce((s, x) => s + x.actual.total, 0);
   const totalAnt = filas.reduce((s, x) => s + x.anterior.total, 0);
-  const cambio = totalAnt > 0 ? ((totalAct - totalAnt) / totalAnt) * 100 : null;
   const hoy = hoyMx();
   const esActual = lunes === lunesHoy;
+  // La semana en curso se compara contra los mismos días de la anterior, no contra la semana completa
+  const comparable = filas.filter((x) => x.fecha <= hoy).reduce((s, x) => s + x.anterior.total, 0);
+  const cambio = comparable > 0 ? ((totalAct - comparable) / comparable) * 100 : null;
   const titulo = esActual ? "Esta semana" : lunes === sumarDias(lunesHoy, -7) ? "Semana pasada" : `Semana del ${corta(lunes)}`;
 
   const { tope, paso } = escala(Math.max(0, ...filas.flatMap((x) => [x.actual.total, x.anterior.total])));
@@ -100,7 +104,7 @@ export default function VentasSemana({ sucursal }: { sucursal: string }) {
     <div>
       <div className="flex flex-wrap justify-between items-center gap-2 mb-1">
         <h2 className="text-lg">Ventas por día · {titulo} <span className="font-semibold">{$(totalAct)}</span>
-          {cambio !== null && <span className={`ml-2 text-sm ${cambio >= 0 ? "text-emerald-700" : "text-[var(--peligro)]"}`}>{cambio >= 0 ? "▲" : "▼"} {Math.abs(cambio).toFixed(0)}% vs. semana anterior</span>}
+          {cambio !== null && <span className={`ml-2 text-sm ${cambio >= 0 ? "text-emerald-700" : "text-[var(--peligro)]"}`}>{cambio >= 0 ? "▲" : "▼"} {Math.abs(cambio).toFixed(0)}% vs. {esActual ? "los mismos días de la semana anterior" : "semana anterior"}</span>}
         </h2>
         <div className="flex items-center gap-1 text-sm">
           <button className="px-2 py-1 rounded border border-[var(--borde)]" onClick={() => setLunes(sumarDias(lunes, -7))} aria-label="Semana anterior">◀</button>

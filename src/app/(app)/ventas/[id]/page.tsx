@@ -5,6 +5,7 @@
  * (imprimir carta o ticket, PDF, correo, WhatsApp, compartir, facturar, cancelar), pestañas
  * Detalle / Pagos, datos en tres columnas, productos y totales.
  */
+import { confirmar } from "@/lib/dialogos";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -169,7 +170,7 @@ export default function DetalleVenta() {
   };
 
   const cerrarVenta = async () => {
-    if (!v || !window.confirm(`¿Cerrar la venta ${folioDe(v)}? Ya no se podrá editar (solo cancelar).`)) return;
+    if (!v || !(await confirmar(`¿Cerrar la venta ${folioDe(v)}?\nYa no se podrá editar (solo cancelar).`, { aceptar: "Cerrar venta" }))) return;
     setTrabajando(true);
     try {
       const { error } = await supabase().rpc("cerrar_venta", { p_venta: v.id });
@@ -508,7 +509,7 @@ export default function DetalleVenta() {
                   </thead>
                   <tbody>
                     {v.partidas.map((p, i) => (
-                      <tr key={p.renglon} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? "transparent" : "#f7f9fb" }}>
+                      <tr key={p.renglon} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? "transparent" : "var(--cebra)" }}>
                         <td className="py-2 pl-2 pr-3">{p.renglon}</td>
                         <td className="py-2 pr-3 whitespace-nowrap">{p.sku}</td>
                         <td className="py-2 pr-3">{p.unidad}</td>

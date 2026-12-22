@@ -4,6 +4,7 @@
  * revisa la vista previa por pestaña y carga todo en una sola operación (todo o nada).
  * Con la columna IMAGEN, al final se copian las fotos al sistema (solo a los productos que aún no tienen).
  */
+import { confirmar } from "@/lib/dialogos";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
@@ -79,7 +80,7 @@ export default function ImportarProductos() {
   const importar = async () => {
     if (!validas.length) return;
     if (conExistencia && !almacen) { setMsg({ tipo: "error", texto: "Elige el almacén donde se cargará la existencia." }); return; }
-    if (conError.length && !window.confirm(`${conError.length} fila(s) tienen errores y NO se importarán. ¿Continuar con las ${validas.length} correctas?`)) return;
+    if (conError.length && !(await confirmar(`¿Importar las ${validas.length} filas correctas?\n${conError.length} fila(s) tienen errores y NO se importarán.`, { aceptar: "Importar" }))) return;
     setImportando(true); setMsg(null);
     let creados = 0, actualizados = 0;
     /** Fotos por copiar: producto y enlace */

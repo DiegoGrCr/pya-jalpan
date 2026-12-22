@@ -345,7 +345,7 @@ export default function HojaBodega() {
       {!puede && almacen && !cargando && <div className="rounded px-4 py-2 text-sm bg-[var(--resalte)]">
         Solo consulta: para cambiar esta hoja necesitas el permiso de ajustar inventario y tener asignada la sucursal de esta bodega.</div>}
 
-      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.3fr_2fr_1fr_1fr] items-end text-sm">
+      <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.3fr_2fr_1fr_1fr] items-end text-sm">
         <label>Bodega
           <select className="campo" value={almacen} disabled={cambios.length > 0} title={cambios.length ? "Guarda o descarta los cambios para cambiar de bodega" : undefined}
             onChange={(e) => setAlmacen(e.target.value)}>
@@ -442,7 +442,7 @@ export default function HojaBodega() {
                 </label>
               );
               return (
-                <tr key={x.producto_id} className={`border-b border-[var(--borde)] align-top ${conflicto ? "bg-amber-50" : cambia ? "bg-yellow-50" : i % 2 ? "" : "bg-[#f7f9fb]"}`}
+                <tr key={x.producto_id} className={`border-b border-[var(--borde)] align-top ${conflicto ? "bg-amber-50" : cambia ? "bg-yellow-50" : i % 2 ? "" : "bg-[var(--cebra)]"}`}
                   style={{ opacity: x.activo ? 1 : 0.6 }}>
                   <td className="p-1.5">{x.imagen_url
                     ? <a href={x.imagen_url} target="_blank" rel="noreferrer"><img src={x.imagen_url} alt="" loading="lazy" className="w-10 h-10 object-cover rounded border border-[var(--borde)]" /></a>

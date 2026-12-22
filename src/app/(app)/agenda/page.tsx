@@ -5,6 +5,7 @@
  * prioridad, contacto, chofer/vehículo, notas de venta ligadas (una o varias) o lo que se lleva, y quién lo agendó.
  * Estados: programado → en ruta → entregado (quién recibió) / cancelado (motivo). ?nuevo=1&ventas=id,id abre la captura.
  */
+import { pedirTexto } from "@/lib/dialogos";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
@@ -173,8 +174,8 @@ export default function Agenda() {
 
   const cambiarEstado = async (e: Envio, estado: Estado) => {
     let extra: Record<string, string> = {};
-    if (estado === "cancelado") { const m = window.prompt("Motivo de la cancelación:"); if (!m?.trim()) return; extra = { motivo: m.trim() }; }
-    if (estado === "entregado") { const r = window.prompt("¿Quién recibió? (opcional)") ; if (r === null) return; extra = { recibio: r }; }
+    if (estado === "cancelado") { const m = await pedirTexto(`Cancelar el envío #${e.numero}`, { etiqueta: "Motivo", requerido: true, aceptar: "Cancelar envío", cancelar: "Volver", peligro: true }); if (!m) return; extra = { motivo: m }; }
+    if (estado === "entregado") { const r = await pedirTexto(`Envío #${e.numero} entregado`, { etiqueta: "¿Quién recibió? (opcional)", aceptar: "Marcar entregado" }); if (r === null) return; extra = { recibio: r }; }
     setTrabajando(true);
     try {
       const { error } = await supabase().rpc("cambiar_estado_envio", { p: { envio_id: e.id, estado, ...extra } });
@@ -235,7 +236,7 @@ export default function Agenda() {
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {atrasadosLista.map((e) => (
               <div key={e.id} className="flex flex-col gap-1">
-                <span className="text-xs text-red-800 capitalize">{e.fecha ? diaLargo(e.fecha) : ""}</span>
+                <span className="text-xs text-red-800 inline-block first-letter:uppercase">{e.fecha ? diaLargo(e.fecha) : ""}</span>
                 <Tarjeta e={e} />
               </div>
             ))}
@@ -288,7 +289,7 @@ export default function Agenda() {
           {dias.map((d) => (
             <div key={d} className={`rounded-md border p-2 min-h-32 flex flex-col gap-2 ${d === hoy() ? "border-[var(--acento)] bg-[var(--resalte)]/40" : "border-[var(--borde)] bg-[var(--panel)]"}`}>
               <div className="flex justify-between items-center text-xs">
-                <span className={`capitalize ${d === hoy() ? "font-semibold text-[var(--acento)]" : "text-[var(--tenue)]"}`}>{diaCorto(d)}{d === hoy() ? " · hoy" : ""}</span>
+                <span className={`inline-block first-letter:uppercase ${d === hoy() ? "font-semibold text-[var(--acento)]" : "text-[var(--tenue)]"}`}>{diaCorto(d)}{d === hoy() ? " · hoy" : ""}</span>
                 {!solo && <button className="text-[var(--acento)] text-base leading-none" title={`Agendar para el ${diaLargo(d)}`} onClick={() => nuevo(d)}>＋</button>}
               </div>
               {(porDia.get(d) ?? []).map((e) => <Tarjeta key={e.id} e={e} />)}
@@ -307,7 +308,7 @@ export default function Agenda() {
                 const ns = notas[e.id] ?? [];
                 return (
                   <tr key={e.id} className="border-b border-[var(--borde)] align-top cursor-pointer hover:bg-[var(--resalte)]" onClick={() => abrirDetalle(e)}>
-                    <td className="p-2 whitespace-nowrap capitalize">{e.fecha ? diaCorto(e.fecha) : "Sin día"}{e.hora && <div className="text-xs text-[var(--tenue)]">{e.hora}</div>}</td>
+                    <td className="p-2 whitespace-nowrap first-letter:uppercase">{e.fecha ? diaCorto(e.fecha) : "Sin día"}{e.hora && <div className="text-xs text-[var(--tenue)]">{e.hora}</div>}</td>
                     <td className="py-2">{e.destino}<div className="text-xs text-[var(--tenue)]">#{e.numero}{e.sucursales ? ` · sale de ${e.sucursales.codigo}` : ""}</div></td>
                     <td className="py-2">{e.clientes?.razon_social || e.clientes?.nombre || ns[0]?.cliente || ""}
                       <div className="text-xs text-[var(--tenue)]">{ns.length ? ns.map((n) => `${n.serie} ${n.folio}`).join(", ") : e.contenido}</div></td>
@@ -330,7 +331,7 @@ export default function Agenda() {
             <div className="flex justify-between items-start gap-3">
               <div>
                 <h2 className="text-lg font-semibold">Envío #{detalle.numero} · {detalle.destino}</h2>
-                <div className="capitalize">{detalle.fecha ? diaLargo(detalle.fecha) : "Sin día: falta programarlo"}{detalle.hora ? ` · ${detalle.hora}` : ""}</div>
+                <div className="first-letter:uppercase">{detalle.fecha ? diaLargo(detalle.fecha) : "Sin día: falta programarlo"}{detalle.hora ? ` · ${detalle.hora}` : ""}</div>
               </div>
               <div className="flex gap-1 flex-wrap justify-end">
                 <span className={`px-1.5 rounded text-xs ${PRIORIDAD[detalle.prioridad].chip}`}>{PRIORIDAD[detalle.prioridad].t}</span>

@@ -5,6 +5,7 @@
  * partidas (Código · Unidad · Concepto con existencia · Cant. · Precio · Importe),
  * sección Pagos, comentarios y totales a la derecha. Guarda con confirmar_venta (una transacción).
  */
+import { confirmar, pedirTexto } from "@/lib/dialogos";
 import Link from "next/link";
 import { IconoVer } from "@/components/Iconos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -741,7 +742,7 @@ export default function CapturarVenta() {
           </div>
         </div>
 
-        <div className="grid gap-3 mt-4 grid-cols-2 lg:grid-cols-5 text-sm">
+        <div className="grid gap-3 mt-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1.5fr_1fr] text-sm">
           <label>Sucursal:
             <select className="campo" value={c.sucursalId} disabled={!!c.edicion || !!c.liquidar} onChange={(e) => {
               const a = sucursales.find((x) => x.id === e.target.value)?.almacen_predeterminado_id ?? almacenes.find((x) => x.sucursal_id === e.target.value)?.id ?? "";
@@ -829,7 +830,7 @@ export default function CapturarVenta() {
                 const invalida = !cantidadValida(l.cantidad || 0, l.producto.permite_fraccion, u.factor);
                 const med = medida(l.producto);
                 return (
-                  <tr key={l.uid} className="border-t border-[var(--borde)] align-top" style={{ background: i % 2 ? "transparent" : "#f7f9fb" }}>
+                  <tr key={l.uid} className="border-t border-[var(--borde)] align-top" style={{ background: i % 2 ? "transparent" : "var(--cebra)" }}>
                     <td className="py-2 pl-2 pr-3 whitespace-nowrap">{l.producto.sku}</td>
                     <td className="py-1 pr-3">
                       <select className="campo" value={l.unidadId} onChange={(e) => {
@@ -879,9 +880,9 @@ export default function CapturarVenta() {
                         onChange={(e) => editar(l.uid, { cantidad: e.target.value })}
                         onBlur={() => { const a = ajustarCantidad(l.cantidad, u, l.producto); if (a !== l.cantidad) editar(l.uid, { cantidad: a }); }} />
                       {(!u.es_base || med.unidad !== l.producto.unidad_base) && u.nombre !== med.unidad && (
-                        <button className="text-xs underline" title={`Calcular ${u.nombre} a partir de ${med.unidad}`} onClick={() => {
-                          const req = window.prompt(`¿Cuántos ${med.unidad} necesita el cliente?`);
-                          if (req && !isNaN(Number(req)) && Number(req) > 0)
+                        <button className="text-xs underline" title={`Calcular ${u.nombre} a partir de ${med.unidad}`} onClick={async () => {
+                          const req = await pedirTexto(`¿Cuántos ${med.unidad} necesita el cliente?`, { etiqueta: med.unidad, campo: "numero", aceptar: "Calcular" });
+                          if (req)
                             editar(l.uid, { cantidad: unidadesNecesarias(new Decimal(req).div(med.porBase), u, l.producto.permite_fraccion).unidades.toString() });
                         }}>desde {med.unidad}</button>
                       )}
@@ -1050,7 +1051,7 @@ export default function CapturarVenta() {
                 ? <button className="px-3 py-2 underline" onClick={() => router.push(`/ventas/${c.edicion!.ventaId}`)}>Cancelar edición</button>
                 : c.liquidar
                 ? <button className="px-3 py-2 underline" onClick={() => router.push(`/ventas/apartados/${c.liquidar!.id}`)}>Volver al apartado</button>
-                : <button className="px-3 py-2 underline" onClick={() => { if (window.confirm("¿Descartar esta captura?")) setC(capturaNueva(c.sucursalId, c.almacenId, publico)); }}>Descartar</button>}
+                : <button className="px-3 py-2 underline" onClick={async () => { if (await confirmar("¿Descartar esta captura?", { aceptar: "Descartar", peligro: true })) setC(capturaNueva(c.sucursalId, c.almacenId, publico)); }}>Descartar</button>}
               {!c.edicion && !c.cotizacion && !c.liquidar && !c.apartar && c.lineas.length > 0 && (
                 <button className="px-3 py-2 rounded border border-amber-600 text-amber-800" title="Reservar el material sin venderlo todavía"
                   onClick={() => setC((v) => ({ ...v, apartar: true, tipo: "contado" }))}>Apartar</button>
@@ -1058,7 +1059,7 @@ export default function CapturarVenta() {
               <button className="btn-primario" title="F9" disabled={!puedeGuardar} onClick={guardar}>{guardando ? "Guardando…" : c.cotizacion ? (c.cotizacion.id ? "Guardar cambios" : "Guardar cotización") : c.edicion ? "Guardar cambios" : c.apartar ? "Guardar apartado" : c.liquidar ? "Liquidar y vender" : "Guardar"}</button>
             </div>
             {motivos.length > 0 && !guardando && (
-              <ul className="text-xs text-[var(--peligro)] mt-2 text-right">
+              <ul className={`text-xs mt-2 text-right ${c.lineas.length ? "text-[var(--peligro)]" : "text-[var(--tenue)]"}`}>
                 {motivos.map((m) => <li key={m}>{m}</li>)}
               </ul>
             )}

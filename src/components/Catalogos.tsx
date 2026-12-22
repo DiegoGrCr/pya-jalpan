@@ -4,6 +4,7 @@
  * generales de ese proveedor; sin él, todos (con buscador). Los PDF están en la carpeta privada "catalogos"
  * de Supabase Storage y se abren con un enlace temporal.
  */
+import { confirmar } from "@/lib/dialogos";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { fechaMx } from "@/lib/documentoVenta";
@@ -91,7 +92,7 @@ export default function Catalogos({ proveedor }: { proveedor?: { id: string; nom
   };
 
   const quitar = async (c: Catalogo) => {
-    if (!window.confirm(`¿Quitar el catálogo «${c.titulo}»?${c.ruta ? " Se borra el PDF." : ""}`)) return;
+    if (!(await confirmar(`¿Quitar el catálogo «${c.titulo}»?${c.ruta ? "\nSe borra el PDF." : ""}`, { aceptar: "Quitar", peligro: true }))) return;
     setTrabajando(true);
     try {
       const { data, error } = await supabase().rpc("borrar_catalogo", { p_id: c.id });

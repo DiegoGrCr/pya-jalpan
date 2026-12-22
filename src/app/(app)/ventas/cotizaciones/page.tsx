@@ -88,7 +88,7 @@ export default function Cotizaciones() {
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
 
-      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end text-sm">
+      <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end text-sm">
         <label className="lg:col-span-2">Buscar<input className="campo" placeholder="Folio (p. ej. AC 12) o cliente" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
         <label>Desde<input type="date" className="campo" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
         <label>Hasta<input type="date" className="campo" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
@@ -120,7 +120,7 @@ export default function Cotizaciones() {
               const e = estatusCotizacion(f);
               const abierta = f.estado === "borrador" || f.estado === "enviada";
               return (
-                <tr key={f.id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "#f7f9fb", opacity: f.estado === "cancelada" ? 0.6 : 1 }}>
+                <tr key={f.id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "var(--cebra)", opacity: f.estado === "cancelada" ? 0.6 : 1 }}>
                   <td className="p-2 whitespace-nowrap"><Link className="underline" href={`/ventas/cotizaciones/${f.id}`}>{f.serie} {f.folio}</Link></td>
                   <td className="pr-3 py-2 whitespace-nowrap">{fechaCorta(f.fecha)}</td>
                   <td className="pr-3 py-2 whitespace-nowrap">{fechaCorta(f.vigencia)}</td>

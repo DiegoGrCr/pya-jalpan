@@ -1,6 +1,6 @@
 "use client";
 /**
- * Finanzas › Gastos: lo que se pagó con dinero de las sucursales (renta, fletes, sueldos…), con filtros,
+ * Caja › Gastos: lo que se pagó con dinero de las sucursales (renta, fletes, sueldos…), con filtros,
  * totales por categoría como la hoja de la contadora (gastos fijos, variables y total) y por forma de pago,
  * y exportación a Excel. Se registran aquí (+ Registrar gasto, p. ej. lo que se paga por transferencia desde
  * matriz) o desde el corte de caja de la sucursal.
@@ -124,7 +124,7 @@ export default function Gastos() {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-xl font-semibold">Gastos</h1>
         <div className="flex gap-2 flex-wrap">
-          <button className="px-4 py-2 rounded border border-[var(--borde)]" disabled={!filas.length || exportando} onClick={exportar}>{exportando ? "Exportando…" : "Exportar a Excel"}</button>
+          <button className="btn-secundario" disabled={!filas.length || exportando} onClick={exportar}>{exportando ? "Exportando…" : "Exportar a Excel"}</button>
           <button className="btn-primario" disabled={!mias.length} onClick={() => setRegistrando(true)}>+ Registrar gasto</button>
         </div>
       </div>
@@ -139,7 +139,7 @@ export default function Gastos() {
           onGuardado={async () => { setEditando(null); setOk("Gasto corregido."); await cargar(); }} />
       )}
 
-      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_1fr] items-end text-sm">
+      <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_1fr] items-end text-sm">
         <label>Buscar<input className="campo" placeholder="Concepto o proveedor" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
         <label>Sucursal
           <select className="campo" value={sucursal} onChange={(e) => setSucursal(e.target.value)}>
@@ -179,7 +179,7 @@ export default function Gastos() {
             <tbody>
             {cargando && !filas.length && <EsqueletoFilas columnas={8} />}
               {filas.map((x, i) => (
-                <tr key={x.id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "#f7f9fb" }}>
+                <tr key={x.id} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "var(--cebra)" }}>
                   <td className="p-2 whitespace-nowrap">{fechaMx(x.fecha)}</td>
                   <td className="pr-3 py-2 whitespace-nowrap">{x.sucursales?.codigo ?? ""}</td>
                   <td className="pr-3 py-2 whitespace-nowrap">{x.categoria ?? "—"}</td>
@@ -228,7 +228,7 @@ export default function Gastos() {
           <div>
             <h2 className="font-medium mb-1">Por forma de pago</h2>
             {porForma.map(([f, v]) => (
-              <div key={f} className="flex justify-between px-2 py-1 odd:bg-[#f4f7f6]"><span>{FORMAS_PAGO[f]}</span><span>{$(v)}</span></div>
+              <div key={f} className="flex justify-between px-2 py-1 odd:bg-[var(--cebra)]"><span>{FORMAS_PAGO[f]}</span><span>{$(v)}</span></div>
             ))}
           </div>
         </aside>

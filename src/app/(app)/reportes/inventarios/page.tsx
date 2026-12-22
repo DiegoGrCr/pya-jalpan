@@ -149,7 +149,7 @@ export default function ReporteInventarios() {
     <div className="p-3 sm:p-5 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-xl font-semibold">Reporte de inventarios</h1>
-        <button className="px-3 py-2 rounded border border-[var(--borde)] text-sm" disabled={pestana === "valorizado" ? !grupos.length : !movs?.length} onClick={excel}>Descargar Excel</button>
+        <button className="btn-secundario" disabled={pestana === "valorizado" ? !grupos.length : !movs?.length} onClick={excel}>Exportar a Excel</button>
       </div>
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
       <div className="flex gap-1 border-b border-[var(--borde)] text-sm">
@@ -190,7 +190,7 @@ export default function ReporteInventarios() {
           )}
         </section>
       </>) : (<>
-        <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end text-sm">
+        <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end text-sm">
           <div className="sm:col-span-2">{prod ? <div className="flex items-center gap-2 py-2"><b>{prod.sku}</b> {nombreConCaja(prod.nombre, prod.m2_por_caja, prod.formato)}
             <button className="underline text-xs" onClick={() => { setProd(null); setMovs(null); }}>Cambiar</button></div>
             : <ProductoBuscador placeholder="Producto: código o nombre…" onElegir={setProd} />}</div>

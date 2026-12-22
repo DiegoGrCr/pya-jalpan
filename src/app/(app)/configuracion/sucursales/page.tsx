@@ -1,5 +1,6 @@
 "use client";
 /** Configuración > Sucursales: alta de sucursales (con almacén, caja y series) y almacenes adicionales. */
+import { confirmar, pedirTexto } from "@/lib/dialogos";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { imagenComoDataUrl } from "@/lib/imagenes";
@@ -86,7 +87,7 @@ export default function Sucursales() {
 
   // Logo de la sucursal (0076): corte de caja y recibo de retiro
   const guardarLogo = async (s: Sucursal, logo: string | null) => {
-    if (logo === null && s.logo && !window.confirm(`¿Quitar el logo de ${s.nombre}? El corte usará el de la empresa.`)) return;
+    if (logo === null && s.logo && !(await confirmar(`¿Quitar el logo de ${s.nombre}?\nEl corte usará el de la empresa.`, { aceptar: "Quitar" }))) return;
     setMsg(null);
     const { error } = await supabase().rpc("guardar_logo_sucursal", { p: { sucursal_id: s.id, logo } });
     if (error) {
@@ -120,7 +121,7 @@ export default function Sucursales() {
   };
 
   const agregarAlmacen = async (s: Sucursal) => {
-    const nombre = window.prompt(`Nombre del nuevo almacén de ${s.nombre}`);
+    const nombre = await pedirTexto(`Nuevo almacén de ${s.nombre}`, { etiqueta: "Nombre", requerido: true, aceptar: "Crear" });
     if (!nombre) return;
     try {
       const { error } = await supabase().rpc("crear_almacen", { p: { sucursal_id: s.id, nombre } });
@@ -144,17 +145,17 @@ export default function Sucursales() {
   };
   const predeterminado = (s: Sucursal, a: Almacen) =>
     accionAlmacen(() => supabase().rpc("almacen_predeterminado", { p: { sucursal_id: s.id, almacen_id: a.id } }), `${a.nombre} es ahora el almacén predeterminado de ${s.nombre}.`);
-  const renombrar = (a: Almacen) => {
-    const nombre = window.prompt("Nuevo nombre del almacén", a.nombre);
+  const renombrar = async (a: Almacen) => {
+    const nombre = await pedirTexto(`Cambiar nombre de ${a.nombre}`, { etiqueta: "Nuevo nombre", valor: a.nombre, requerido: true, aceptar: "Guardar" });
     if (!nombre || nombre.trim() === a.nombre) return;
     accionAlmacen(() => supabase().rpc("actualizar_almacen", { p: { id: a.id, nombre: nombre.trim() } }), "Almacén renombrado.");
   };
-  const alternarAlmacen = (a: Almacen) => {
-    if (a.activo && !window.confirm(`¿Desactivar ${a.nombre}? Ya no aparecerá para vender ni mover inventario.`)) return;
+  const alternarAlmacen = async (a: Almacen) => {
+    if (a.activo && !(await confirmar(`¿Desactivar ${a.nombre}?\nYa no aparecerá para vender ni mover inventario.`, { aceptar: "Desactivar" }))) return;
     accionAlmacen(() => supabase().rpc("actualizar_almacen", { p: { id: a.id, activo: !a.activo } }), a.activo ? "Almacén desactivado." : "Almacén activado.");
   };
-  const eliminarAlmacen = (a: Almacen) => {
-    if (!window.confirm(`¿Eliminar ${a.nombre}? Solo se puede si nunca se usó. No se puede deshacer.`)) return;
+  const eliminarAlmacen = async (a: Almacen) => {
+    if (!(await confirmar(`¿Eliminar ${a.nombre}?\nSolo se puede si nunca se usó. No se puede deshacer.`, { aceptar: "Eliminar", peligro: true }))) return;
     accionAlmacen(() => supabase().rpc("eliminar_almacen", { p_id: a.id }), "Almacén eliminado.");
   };
 
@@ -364,7 +365,7 @@ export default function Sucursales() {
             <Link href="/configuracion/usuarios" className="underline">Usuarios</Link>.
           </p>
           <div className="sm:col-span-2">
-            <button disabled={guardando} className="rounded-md bg-emerald-600 text-white px-5 py-2 disabled:opacity-50">
+            <button disabled={guardando} className="btn-primario">
               {guardando ? "Creando…" : "Crear sucursal"}
             </button>
           </div>

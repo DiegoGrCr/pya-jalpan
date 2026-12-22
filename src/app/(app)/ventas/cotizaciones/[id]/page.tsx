@@ -174,7 +174,7 @@ export default function DetalleCotizacion() {
               </thead>
               <tbody>
                 {v.partidas.map((p, i) => (
-                  <tr key={p.renglon} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? "transparent" : "#f7f9fb" }}>
+                  <tr key={p.renglon} className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? "transparent" : "var(--cebra)" }}>
                     <td className="py-2 pl-2 pr-3">{p.renglon}</td><td className="py-2 pr-3 whitespace-nowrap">{p.sku}</td><td className="py-2 pr-3">{p.unidad}</td>
                     <td className="py-2 pr-3">{nombreConCaja(p.nombre, p.m2_por_caja, p.formato)}
                       {p.unidad !== p.unidad_base && <div className="text-xs text-[var(--tenue)]">= {fmtCantidad(p.cantidad_base)} {p.unidad_base}</div>}

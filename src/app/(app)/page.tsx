@@ -111,7 +111,7 @@ export default function Inicio() {
     </div>
   );
   const Fila = ({ signo, k, v, total }: { signo: string; k: string; v: number; total?: boolean }) => (
-    <div className={`flex justify-between px-2 py-1 ${total ? "text-white font-medium" : "odd:bg-[#f4f7f6]"}`} style={total ? { background: "var(--acento)" } : undefined}>
+    <div className={`flex justify-between px-2 py-1 ${total ? "text-white font-medium" : "odd:bg-[var(--cebra)]"}`} style={total ? { background: "var(--acento)" } : undefined}>
       <span>({signo}) {k}</span><span>{$(v)}</span>
     </div>
   );
@@ -190,7 +190,7 @@ export default function Inicio() {
                 <div>
                   <h2 className="text-lg mb-2">Cartera</h2>
                   <div className="grid grid-cols-2 gap-3 text-sm">
-                    <Link href="/ventas/lista" className="rounded border border-[var(--borde)] p-3 hover:border-[var(--acento)]">
+                    <Link href="/finanzas/cuentas-por-cobrar" className="rounded border border-[var(--borde)] p-3 hover:border-[var(--acento)]">
                       <div className="text-[var(--tenue)]">Por cobrar</div><div className="text-xl font-semibold">{$(c.cxc)}</div>
                       <div className="text-xs text-[var(--tenue)]">{c.num_con_saldo} venta{Number(c.num_con_saldo) === 1 ? "" : "s"} con saldo</div>
                     </Link>

@@ -1,6 +1,6 @@
 "use client";
 /**
- * Créditos › Estado de cuenta de un cliente: saldo inicial, cargos (notas a crédito o que quedaron con saldo),
+ * Cobranza › Estado de cuenta de un cliente: saldo inicial, cargos (notas a crédito o que quedaron con saldo),
  * abonos (pagos y devoluciones descontadas del saldo) con saldo acumulado; resumen (debe, vencido, saldo a favor,
  * crédito disponible) y notas pendientes. Imprimir / PDF y Excel. ?cliente=id lo abre directo.
  */
@@ -175,9 +175,9 @@ export default function EstadoDeCuenta() {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-xl font-semibold">Estado de cuenta{cliente ? `: ${nombre}` : ""}</h1>
         {cliente && <div className="flex gap-2 flex-wrap">
-          <button className="px-3 py-2 rounded border border-[var(--borde)] text-sm" onClick={() => { setCliente(null); setMovs([]); setVentas([]); }}>Otro cliente</button>
-          <button className="px-3 py-2 rounded border border-[var(--borde)] text-sm" onClick={excel}>Excel</button>
-          <button className="px-3 py-2 rounded border border-[var(--borde)] text-sm" onClick={imprimir}>Imprimir / PDF</button>
+          <button className="btn-secundario" onClick={() => { setCliente(null); setMovs([]); setVentas([]); }}>Otro cliente</button>
+          <button className="btn-secundario" onClick={excel}>Exportar a Excel</button>
+          <button className="btn-secundario" onClick={imprimir}>Imprimir / PDF</button>
           {!solo && debe > 0 && <button className="btn-primario" onClick={() => setCobrar(true)}>Registrar pago</button>}
         </div>}
       </div>

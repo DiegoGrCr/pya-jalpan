@@ -83,7 +83,7 @@ export default function Clientes() {
       {msg && <div role="alert" className={`rounded px-4 py-2 ${msg.tipo === "ok" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{msg.texto}</div>}
 
       {nuevo && (
-        <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1.5fr_auto] items-end text-sm">
+        <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1.5fr_auto] items-end text-sm">
           <label>Nombre *<input className="campo" autoFocus value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} /></label>
           <label>RFC<input className="campo" value={nuevo.rfc} onChange={(e) => setNuevo({ ...nuevo, rfc: e.target.value.toUpperCase() })} /></label>
           <label>Teléfono<input className="campo" inputMode="tel" value={nuevo.telefono} onChange={(e) => setNuevo({ ...nuevo, telefono: e.target.value })} /></label>
@@ -92,7 +92,7 @@ export default function Clientes() {
         </section>
       )}
 
-      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-[2fr_1fr] items-end text-sm">
+      <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-[2fr_1fr] items-end text-sm">
         <label>Buscar<input className="campo" placeholder="Nombre, razón social, RFC o teléfono" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
         <label>Mostrar
           <select className="campo" value={filtro} onChange={(e) => setFiltro(e.target.value as typeof filtro)}>
@@ -119,7 +119,7 @@ export default function Clientes() {
               const conAbonos = (d?.remisiones ?? []).filter((x) => x.abonos.length > 0);
               return (
                 <Fragment key={f.id}>
-                  <tr className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "#f7f9fb" }}>
+                  <tr className="border-b border-[var(--borde)] align-top" style={{ background: i % 2 ? undefined : "var(--cebra)" }}>
                     <td className="p-2"><Link className="underline" href={`/ventas/clientes/${f.id}`}>{f.razon_social || f.nombre}</Link>
                       {f.razon_social && f.razon_social !== f.nombre && <div className="text-xs text-[var(--tenue)]">{f.nombre}</div>}
                       {Number(f.saldo_a_favor) > 0 && <div className="text-xs text-emerald-700">A favor {$(f.saldo_a_favor)}</div>}</td>

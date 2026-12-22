@@ -156,7 +156,7 @@ export const PLAZO_POR_COBRAR = 90;
 
 /** Tipo de venta como se muestra al capturar. «Por cobrar» es método de pago PPD (parcialidades o diferido). */
 export const TIPO_VENTA: Record<"contado" | "abono" | "credito", { corto: string; largo: string }> = {
-  contado: { corto: "PUE", largo: "PUE (Pago en una sola exhibición)" },
+  contado: { corto: "PUE", largo: "De contado · PUE" },
   abono:   { corto: "PPD", largo: "Por cobrar (paga después o en abonos)" },
   // Ya no se vende a crédito (solo contado o por cobrar); queda para mostrar ventas anteriores
   credito: { corto: "Crédito", largo: "Crédito (ventas anteriores)" },

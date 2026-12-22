@@ -4,6 +4,7 @@
  * Enviar (sale del origen) → en tránsito (opcional) → recibir en el destino (completo o con diferencias), o cancelar
  * mientras no se reciba (regresa al origen). Usa enviar_traspaso, marcar_traspaso_en_transito, recibir_traspaso y cancelar_traspaso.
  */
+import { pedirTexto } from "@/lib/dialogos";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { fmtCantidad, nombreConCaja } from "@/lib/unidades";
@@ -100,8 +101,8 @@ export default function Traspasos() {
     if (await ejecutar(() => supabase().rpc("recibir_traspaso", { p: { traspaso_id: recibir.t.id, partidas } }), `Traspaso ${recibir.t.serie} ${recibir.t.folio} recibido.`)) setRecibir(null);
   };
 
-  const cancelar = (t: Traspaso) => {
-    const motivo = window.prompt(`Motivo para cancelar el traspaso ${t.serie} ${t.folio} (el material regresa al origen):`);
+  const cancelar = async (t: Traspaso) => {
+    const motivo = await pedirTexto(`Cancelar el traspaso ${t.serie} ${t.folio}\nEl material regresa al almacén de origen.`, { etiqueta: "Motivo", requerido: true, aceptar: "Cancelar traspaso", cancelar: "Volver", peligro: true });
     if (!motivo?.trim()) return;
     ejecutar(() => supabase().rpc("cancelar_traspaso", { p_traspaso: t.id, p_motivo: motivo.trim() }), "Traspaso cancelado: el material regresó al almacén de origen.");
   };
@@ -203,7 +204,7 @@ export default function Traspasos() {
                       {abiertoT && !solo && <span className="inline-flex gap-1 text-xs">
                         {t.estado === "enviado" && <button className="px-2 h-7 rounded border border-amber-600 text-amber-800" disabled={trabajando}
                           onClick={() => ejecutar(() => supabase().rpc("marcar_traspaso_en_transito", { p_traspaso: t.id }), "Marcado en tránsito.")}>En tránsito</button>}
-                        <button className="px-2 h-7 rounded border border-emerald-600 text-emerald-700" onClick={() => setRecibir({ t, cant: {} })}>Recibir</button>
+                        <button className="px-2 h-7 rounded border border-[var(--acento)] text-[var(--acento)]" onClick={() => setRecibir({ t, cant: {} })}>Recibir</button>
                         <button className="px-2 h-7 rounded border border-[var(--peligro)] text-[var(--peligro)]" disabled={trabajando} onClick={() => cancelar(t)}>Cancelar</button>
                       </span>}
                     </td>

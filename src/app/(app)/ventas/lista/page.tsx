@@ -6,6 +6,7 @@
  * Las casillas sirven para agendar un envío con varias notas o para cerrar varias ventas de una vez (0087), p. ej. las
  * de una semana: se eligen una por una, todas las de la página o todas las abiertas con los filtros puestos.
  */
+import { confirmar } from "@/lib/dialogos";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase, mensajeError } from "@/lib/supabase/client";
@@ -140,8 +141,8 @@ export default function ListaVentas() {
   const cerrarElegidas = async () => {
     const abiertas = [...marcadas.entries()].filter(([, x]) => !x.cerrada);
     const conSaldo = abiertas.filter(([, x]) => x.saldo > 0).length, sinEntregar = abiertas.filter(([, x]) => x.porEntregar).length;
-    if (!window.confirm([`¿Cerrar ${abiertas.length} venta${abiertas.length === 1 ? "" : "s"}?`, "Ya no se podrán editar (solo cancelar). Siguen pudiendo recibir pagos, entregas y devoluciones.",
-      conSaldo ? `${conSaldo} todavía tiene${conSaldo === 1 ? "" : "n"} saldo pendiente.` : "", sinEntregar ? `${sinEntregar} tiene${sinEntregar === 1 ? "" : "n"} material por entregar.` : ""].filter(Boolean).join("\n\n"))) return;
+    if (!(await confirmar([`¿Cerrar ${abiertas.length} venta${abiertas.length === 1 ? "" : "s"}?`, "Ya no se podrán editar (solo cancelar). Siguen pudiendo recibir pagos, entregas y devoluciones.",
+      conSaldo ? `${conSaldo} todavía tiene${conSaldo === 1 ? "" : "n"} saldo pendiente.` : "", sinEntregar ? `${sinEntregar} tiene${sinEntregar === 1 ? "" : "n"} material por entregar.` : ""].filter(Boolean).join("\n"), { aceptar: "Cerrar ventas" }))) return;
     setCerrando(true); setMsg(null); setOk(null);
     try {
       const ids = abiertas.map(([id]) => id), t = { cerradas: 0, ya_cerradas: 0, canceladas: 0, sin_permiso: 0 };
@@ -165,8 +166,8 @@ export default function ListaVentas() {
   return (
     <div className="p-3 sm:p-5 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-xl font-semibold">Ventas</h1>
-        <div className="flex gap-2 items-center">
+        <h1 className="text-xl font-semibold">Lista de ventas</h1>
+        <div className="flex gap-2 items-center flex-wrap">
           {marcadas.size > 0 && <>
             <button className="text-sm underline" onClick={() => setMarcadas(new Map())}>Quitar selección ({marcadas.size})</button>
             {porCerrar > 0 && <button className="px-3 py-2 rounded border border-[var(--acento)] text-[var(--acento)] text-sm disabled:opacity-50" disabled={cerrando} onClick={cerrarElegidas}>
@@ -179,7 +180,7 @@ export default function ListaVentas() {
       {msg && <div role="alert" className="rounded px-4 py-2 bg-amber-100 text-amber-900">{msg}</div>}
       {ok && <div role="status" className="rounded px-4 py-2 bg-emerald-100 text-emerald-900">{ok}</div>}
 
-      <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end text-sm">
+      <section className="filtros bg-[var(--panel)] rounded-md border border-[var(--borde)] p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end text-sm">
         <label className="lg:col-span-2">Buscar
           <input className="campo" placeholder="Folio (p. ej. PV120) o cliente / RFC" value={texto} onChange={(e) => setTexto(e.target.value)} />
         </label>
@@ -190,11 +191,11 @@ export default function ListaVentas() {
             <option value="">Todas</option>{sucursales.map((s) => <option key={s.id} value={s.id}>{s.codigo} - {s.nombre}</option>)}
           </select>
         </label>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 max-sm:col-span-2">
           <label>Estatus
             <select className="campo" value={estatus} onChange={(e) => setEstatus(e.target.value as typeof estatus)}>
               <option value="">Todas</option><option value="abierta">Abiertas</option><option value="pagada_abierta">Pagadas sin cerrar</option>
-              <option value="cerrada">Cerradas</option><option value="pendiente_pago">Con saldo</option>
+              <option value="cerrada">Cerradas</option><option value="pendiente_pago">Por cobrar (con saldo)</option>
               <option value="pendiente_entrega">Por entregar</option><option value="cancelada">Canceladas</option>
             </select>
           </label>
@@ -207,48 +208,48 @@ export default function ListaVentas() {
       </section>
 
       <section className="bg-[var(--panel)] rounded-md border border-[var(--borde)] overflow-x-auto">
-        <table className="w-full text-sm min-w-[1100px]">
+        <table className="w-full text-sm md:min-w-[900px]">
           <thead style={{ color: "var(--acento)" }}>
             <tr className="text-left border-b border-[var(--borde)]">
               <th className="pl-2 w-6"><input type="checkbox" title="Elegir todas las de esta página" aria-label="Elegir todas las ventas de esta página" checked={todasPagina}
-                disabled={!elegibles.length} onChange={(e) => { for (const f of elegibles) marcar(f, e.target.checked); }} /></th><th className="p-2 font-normal">#</th><th className="pr-3 font-normal">Tipo</th><th className="pr-3 font-normal">Fecha</th>
-              <th className="pr-3 font-normal">Cliente</th><th className="pr-3 font-normal">Sucursal</th><th className="pr-3 font-normal">Almacén</th>
-              <th className="pr-3 font-normal">Capturó</th><th className="pr-3 font-normal">Vencimiento</th>
-              <th className="pr-3 font-normal text-right">Subtotal</th><th className="pr-3 font-normal text-right">Impuestos</th>
-              <th className="pr-3 font-normal text-right">Total</th><th className="pr-3 font-normal text-right">Pendiente</th>
-              <th className="pr-3 font-normal">Estatus</th><th className="pr-2 font-normal text-center">Detalle</th>
+                disabled={!elegibles.length} onChange={(e) => { for (const f of elegibles) marcar(f, e.target.checked); }} /></th><th className="p-2 font-normal">#</th><th className="pr-3 font-normal hidden md:table-cell">Fecha</th>
+              <th className="pr-3 font-normal">Cliente</th><th className="pr-3 font-normal hidden md:table-cell">Sucursal · almacén</th>
+              <th className="pr-3 font-normal hidden lg:table-cell">Capturó</th>
+              <th className="pr-3 font-normal text-right">Total</th><th className="pr-3 font-normal text-right hidden md:table-cell">Pendiente</th><th className="pr-3 font-normal hidden md:table-cell">Vence</th>
+              <th className="pr-3 font-normal">Estatus</th><th className="pr-2 font-normal text-center hidden md:table-cell">Detalle</th>
             </tr>
           </thead>
           <tbody>
-            {cargando && !filas.length && <EsqueletoFilas columnas={15} />}
+            {cargando && !filas.length && <EsqueletoFilas columnas={10} />}
             {filas.map((f, i) => {
               const cancelada = f.estado === "cancelada";
               const sinEntregar = porEntregar(f);
+              const debe = !cancelada && Number(f.saldo) > 0, impuestos = Number(f.iva) + Number(f.ieps);
+              const vencida = debe && !!f.vencimiento && f.vencimiento < hoyMx();
               return (
-                <tr key={f.id} className="border-b border-[var(--borde)]" style={{ background: i % 2 ? "transparent" : "#f7f9fb", opacity: cancelada ? 0.6 : 1 }}>
+                <tr key={f.id} className="border-b border-[var(--borde)]" style={{ background: i % 2 ? "transparent" : "var(--cebra)", opacity: cancelada ? 0.6 : 1 }}>
                   <td className="pl-2">{!cancelada && <input type="checkbox" title="Elegir (para cerrar o agendar un envío)" aria-label={`Elegir ${f.serie} ${f.folio}`} checked={marcadas.has(f.id)}
                     onChange={(e) => marcar(f, e.target.checked)} />}</td>
-                  <td className="p-2 whitespace-nowrap"><Link className="underline" href={`/ventas/${f.id}`}>{f.serie} {f.folio}</Link></td>
-                  <td className="pr-3">Remisión</td>
-                  <td className="pr-3 whitespace-nowrap">{fechaCorta(f.fecha)}</td>
+                  <td className="p-2 whitespace-nowrap"><Link className="underline" href={`/ventas/${f.id}`}>{f.serie} {f.folio}</Link>
+                    <div className="md:hidden text-xs text-[var(--tenue)]">{fechaCorta(f.fecha)}</div></td>
+                  <td className="pr-3 whitespace-nowrap hidden md:table-cell">{fechaCorta(f.fecha)}</td>
                   <td className="pr-3">{f.clientes?.razon_social || f.clientes?.nombre}</td>
-                  <td className="pr-3">{f.sucursales ? `${f.sucursales.codigo} - ${f.sucursales.nombre}` : ""}</td>
-                  <td className="pr-3">{f.almacenes?.nombre}</td>
-                  <td className="pr-3">{f.vendedor_id ? vendedores[f.vendedor_id] ?? "" : ""}</td>
-                  <td className="pr-3 whitespace-nowrap">{f.vencimiento ? fechaCorta(`${f.vencimiento}T12:00:00`) : fechaCorta(f.fecha)}</td>
-                  <td className="pr-3 text-right whitespace-nowrap">${fmtImporte(Number(f.subtotal) + Number(f.descuento))}</td>
-                  <td className="pr-3 text-right whitespace-nowrap">${fmtImporte(Number(f.iva) + Number(f.ieps))}</td>
-                  <td className="pr-3 text-right whitespace-nowrap">${fmtImporte(f.total)}</td>
-                  <td className="pr-3 text-right whitespace-nowrap">{cancelada ? "" : `$${fmtImporte(f.saldo)}`}</td>
+                  <td className="pr-3 hidden md:table-cell" title={f.sucursales?.nombre}>{[f.sucursales?.codigo, f.almacenes?.nombre].filter(Boolean).join(" · ")}</td>
+                  <td className="pr-3 hidden lg:table-cell"><div className="truncate max-w-44" title={f.vendedor_id ? vendedores[f.vendedor_id] ?? "" : ""}>{f.vendedor_id ? vendedores[f.vendedor_id] ?? "" : ""}</div></td>
+                  <td className="pr-3 text-right whitespace-nowrap">${fmtImporte(f.total)}
+                    {impuestos > 0 && <div className="text-xs text-[var(--tenue)]">IVA ${fmtImporte(impuestos)}</div>}
+                    {debe && <div className="md:hidden text-xs font-medium">Debe ${fmtImporte(f.saldo)}</div>}</td>
+                  <td className="pr-3 text-right whitespace-nowrap hidden md:table-cell">{debe ? <b className="font-semibold">${fmtImporte(f.saldo)}</b> : <span className="text-[var(--tenue)]">—</span>}</td>
+                  <td className={`pr-3 whitespace-nowrap hidden md:table-cell ${vencida ? "text-[var(--peligro)]" : ""}`} title={vencida ? "Ya se venció" : undefined}>{debe && f.vencimiento ? fechaCorta(`${f.vencimiento}T12:00:00`) : <span className="text-[var(--tenue)]">—</span>}</td>
                   <td className="pr-3"><EstatusVenta estado={f.estado} saldo={f.saldo} cerrada={f.cerrada} porEntregar={sinEntregar} /></td>
-                  <td className="pr-2 text-center">
+                  <td className="pr-2 text-center hidden md:table-cell">
                     <BotonAccion tipo="abrir" titulo={`Ver detalle de ${f.serie} ${f.folio}`} href={`/ventas/${f.id}`} />
                   </td>
                 </tr>
               );
             })}
             {!cargando && filas.length === 0 && (
-              <tr><td colSpan={15} className="p-6 text-center text-[var(--tenue)]">No hay ventas con esos filtros.</td></tr>
+              <tr><td colSpan={10} className="p-6 text-center text-[var(--tenue)]">No hay ventas con esos filtros.</td></tr>
             )}
           </tbody>
         </table>
