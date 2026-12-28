@@ -178,9 +178,9 @@ export default function Agenda() {
     if (estado === "entregado") { const r = await pedirTexto(`Envío #${e.numero} entregado`, { etiqueta: "¿Quién recibió? (opcional)", aceptar: "Marcar entregado" }); if (r === null) return; extra = { recibio: r }; }
     setTrabajando(true);
     try {
-      const { error } = await supabase().rpc("cambiar_estado_envio", { p: { envio_id: e.id, estado, ...extra } });
+      const { data, error } = await supabase().rpc("cambiar_estado_envio", { p: { envio_id: e.id, estado, ...extra } });
       if (error) throw error;
-      setMsg({ tipo: "ok", texto: `Envío #${e.numero}: ${ESTADO[estado].t.toLowerCase()}.` }); setDetalle(null); await cargar();
+      setMsg({ tipo: "ok", texto: `Envío #${e.numero}: ${ESTADO[estado].t.toLowerCase()}.${(data as { notas_entregadas?: number } | null)?.notas_entregadas ? " El material de sus notas quedó como entregado." : ""}` }); setDetalle(null); await cargar();
     } catch (err) { setMsg({ tipo: "error", texto: mensajeError(err) }); } finally { setTrabajando(false); }
   };
 
