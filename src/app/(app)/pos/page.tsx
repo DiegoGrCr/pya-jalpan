@@ -198,7 +198,7 @@ export default function PuntoDeVenta() {
     const u = l.producto.unidades.find((x) => x.id === l.unidadId)!;
     const req = await pedirTexto(`¿Cuántos ${l.producto.unidad_base} necesita el cliente?`, { etiqueta: l.producto.unidad_base, campo: "numero", aceptar: "Calcular" });
     if (!req) return;
-    const r = unidadesNecesarias(req, u, l.producto.permite_fraccion);
+    const r = unidadesNecesarias(req, u, l.producto);
     actualizar(l.uid, { cantidad: r.unidades.toString() });
   };
 

@@ -883,7 +883,7 @@ export default function CapturarVenta() {
                         <button className="text-xs underline" title={`Calcular ${u.nombre} a partir de ${med.unidad}`} onClick={async () => {
                           const req = await pedirTexto(`¿Cuántos ${med.unidad} necesita el cliente?`, { etiqueta: med.unidad, campo: "numero", aceptar: "Calcular" });
                           if (req)
-                            editar(l.uid, { cantidad: unidadesNecesarias(new Decimal(req).div(med.porBase), u, l.producto.permite_fraccion).unidades.toString() });
+                            editar(l.uid, { cantidad: unidadesNecesarias(new Decimal(req).div(med.porBase), u, l.producto).unidades.toString() });
                         }}>desde {med.unidad}</button>
                       )}
                       {invalida && <div className="text-xs text-[var(--peligro)]">{u.nombre === "M2" ? "Debe equivaler a piezas completas" : `Solo ${u.nombre} completas`}</div>}

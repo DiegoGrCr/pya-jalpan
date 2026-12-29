@@ -50,16 +50,37 @@ export function aBase(cantidad: Decimal.Value, factor: Decimal.Value): Decimal {
   return D(cantidad).times(factor).toDecimalPlaces(6);
 }
 
-/** Unidades de venta necesarias para cubrir una cantidad en unidad base (redondea hacia arriba). */
+type Medidas = Pick<ProductoVenta, "permite_fraccion" | "m2_por_caja" | "piezas_por_caja">;
+
+/** Margen antes de redondear hacia arriba en pisos: cubre los m² tecleados con 2 decimales. */
+const MARGEN_M2 = "0.0051";
+
+/** m² de una pieza si es piso (su unidad base es la pieza); null en lo demás. */
+const areaPieza = (p: Medidas) => (p.m2_por_caja && p.piezas_por_caja ? D(p.m2_por_caja).div(p.piezas_por_caja) : null);
+
+/** Redondea hacia arriba descontando el margen; una cantidad mayor a cero da al menos 1. */
+const haciaArriba = (cantidad: Decimal, margen: Decimal.Value) =>
+  cantidad.gt(0) ? Decimal.max(cantidad.minus(margen).ceil(), 1) : cantidad.ceil();
+
+/**
+ * Unidades de venta necesarias para cubrir una cantidad en unidad base (redondea hacia arriba).
+ * En pisos la cantidad viene en piezas y el margen de m² se convierte a piezas; en lo demás solo
+ * se descarta el residuo decimal de las divisiones.
+ */
 export function unidadesNecesarias(
   cantidadBase: Decimal.Value,
-  unidad: Pick<UnidadVenta, "factor" | "es_base">,
-  permiteFraccion: boolean,
+  unidad: Pick<UnidadVenta, "nombre" | "factor" | "es_base">,
+  p: Medidas,
 ): { unidades: Decimal; base: Decimal } {
-  if (permiteFraccion && unidad.es_base) {
-    return { unidades: D(cantidadBase), base: D(cantidadBase).toDecimalPlaces(6) };
+  const cantidad = D(cantidadBase);
+  if (p.permite_fraccion && unidad.es_base) return { unidades: cantidad, base: cantidad.toDecimalPlaces(6) };
+  const area = areaPieza(p);
+  const margen = area ? D(MARGEN_M2).div(area) : D("0.000001");
+  if (area && unidad.nombre === "M2") {   // los m² de un piso son los de sus piezas completas, no m² enteros
+    const piezas = haciaArriba(cantidad, margen);
+    return { unidades: piezas.times(area).toDecimalPlaces(6), base: piezas };
   }
-  const unidades = D(cantidadBase).div(unidad.factor).ceil();
+  const unidades = haciaArriba(cantidad.div(unidad.factor), margen.div(unidad.factor));
   return { unidades, base: aBase(unidades, unidad.factor) };
 }
 
@@ -78,16 +99,19 @@ export function cantidadValida(cantidad: Decimal.Value, permiteFraccion: boolean
 
 /**
  * Ajusta una cantidad a unidades base completas, hacia arriba. Para M2 de pisos usa el área
- * exacta de la pieza: 10 M2 con piezas de 0.09 m² -> 10.08 (112 piezas).
+ * exacta de la pieza: 10 M2 con piezas de 0.09 m² -> 10.08 (112 piezas). En pisos se descuenta el
+ * margen de m²: 0.93 con piezas de 0.185 m² -> 0.925 (5 piezas).
  */
-export function ajustarCantidad(cantidad: string, unidad: Pick<UnidadVenta, "nombre" | "factor">, p: Pick<ProductoVenta, "permite_fraccion" | "m2_por_caja" | "piezas_por_caja">): string {
-  if (p.permite_fraccion || cantidadValida(cantidad, false, unidad.factor)) return cantidad;
+export function ajustarCantidad(cantidad: string, unidad: Pick<UnidadVenta, "nombre" | "factor">, p: Medidas): string {
+  if (p.permite_fraccion) return cantidad;
   let c: Decimal;
   try { c = D(cantidad); } catch { return cantidad; }
   if (!c.isFinite() || c.lte(0)) return cantidad;
-  const piezas = c.times(unidad.factor).minus(0.0005).ceil();
-  const porUnidad = unidad.nombre === "M2" && p.m2_por_caja && p.piezas_por_caja
-    ? D(p.m2_por_caja).div(p.piezas_por_caja) : D(1).div(unidad.factor);
+  const base = c.times(unidad.factor);
+  if (base.round().gte(1) && cantidadValida(cantidad, false, unidad.factor)) return cantidad;
+  const area = areaPieza(p);
+  const piezas = haciaArriba(base, area ? D(MARGEN_M2).div(area) : 0.0005);
+  const porUnidad = unidad.nombre === "M2" && area ? area : D(1).div(unidad.factor);
   return piezas.times(porUnidad).toDecimalPlaces(6).toString();
 }
 
