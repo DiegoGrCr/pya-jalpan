@@ -360,8 +360,8 @@ export default function CapturarVenta() {
   }, [buscando]);
 
   const agregar = (p: ProductoVenta) => {
-    // Unidad predeterminada: la primera unidad alterna (p. ej. CAJA); si no hay, la base
-    const u = p.unidades.find((x) => !x.es_base) ?? p.unidades[0];
+    // Unidad predeterminada: la primera unidad alterna (p. ej. CAJA); si no hay o es un concepto sin inventario, la base
+    const u = p.unidades.find((x) => (p.tipo === "servicio" ? x.es_base : !x.es_base)) ?? p.unidades[0];
     setC((v) => ({ ...v, lineas: [...v.lineas, { uid: crypto.randomUUID(), producto: p, unidadId: u.id, cantidad: "1",
       precio: u.precio ?? (p.precio_libre ? "" : "0"), descuento: "0", entregarAhora: true, comentario: "", descripcion: "" }] }));
     cargarExistencias([p.id], c.almacenId);
@@ -835,7 +835,7 @@ export default function CapturarVenta() {
                     <td className="py-1 pr-3">
                       <select className="campo" value={l.unidadId} onChange={(e) => {
                         const nu = l.producto.unidades.find((x) => x.id === e.target.value)!;
-                        editar(l.uid, { unidadId: nu.id, precio: nu.precio ?? "0" });
+                        editar(l.uid, { unidadId: nu.id, precio: nu.precio ?? (l.producto.precio_libre ? l.precio : "0") });
                       }}>
                         {l.producto.unidades.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
                       </select>
@@ -871,15 +871,15 @@ export default function CapturarVenta() {
                         <textarea className="campo h-12 mt-1 text-xs" placeholder="Comentario del renglón (sale en la nota)" value={l.comentario}
                           onChange={(e) => editar(l.uid, { comentario: e.target.value })} />
                       )}
-                      {u.nombre === med.unidad
+                      {l.producto.tipo !== "servicio" && (u.nombre === med.unidad
                         ? <div className="text-xs text-[var(--tenue)]">= {fmtCantidad(aBase(l.cantidad || 0, u.factor), 2)} {l.producto.unidad_base}</div>
-                        : (!u.es_base || med.unidad !== l.producto.unidad_base) && <div className="text-xs text-[var(--tenue)]">= {fmtCantidad(aBase(l.cantidad || 0, u.factor).times(med.porBase))} {med.unidad}</div>}
+                        : (!u.es_base || med.unidad !== l.producto.unidad_base) && <div className="text-xs text-[var(--tenue)]">= {fmtCantidad(aBase(l.cantidad || 0, u.factor).times(med.porBase))} {med.unidad}</div>)}
                     </td>
                     <td className="py-1">
                       <input className={`campo ${invalida ? "campo-requerido" : ""}`} inputMode="decimal" value={l.cantidad}
                         onChange={(e) => editar(l.uid, { cantidad: e.target.value })}
                         onBlur={() => { const a = ajustarCantidad(l.cantidad, u, l.producto); if (a !== l.cantidad) editar(l.uid, { cantidad: a }); }} />
-                      {(!u.es_base || med.unidad !== l.producto.unidad_base) && u.nombre !== med.unidad && (
+                      {l.producto.tipo !== "servicio" && (!u.es_base || med.unidad !== l.producto.unidad_base) && u.nombre !== med.unidad && (
                         <button className="text-xs underline" title={`Calcular ${u.nombre} a partir de ${med.unidad}`} onClick={async () => {
                           const req = await pedirTexto(`¿Cuántos ${med.unidad} necesita el cliente?`, { etiqueta: med.unidad, campo: "numero", aceptar: "Calcular" });
                           if (req)

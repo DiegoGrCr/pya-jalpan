@@ -395,7 +395,7 @@ function pdfCarta(doc: Doc, v: VentaDoc, autoTable: AutoTable): Blob {
     const nombre = conCaja !== base && conCaja.startsWith(`${base} `) ? `${base} · ${conCaja.slice(base.length + 1)}` : conCaja;
     const sub = [
       ...(p.comentario ? [p.comentario] : []),
-      ...(!p.m2_por_pieza && p.unidad !== p.unidad_base ? [`= ${fmtCantidad(p.cantidad_base, 4)} ${unidadBonita(p.unidad_base)}`] : []),
+      ...(!p.m2_por_pieza && p.unidad !== p.unidad_base && Number(p.factor) !== 1 ? [`= ${fmtCantidad(p.cantidad_base, 4)} ${unidadBonita(p.unidad_base)}`] : []),
       ...(p.almacen ? [`Sale de: ${p.almacen}`] : []),
     ].join(" · ");
     fuente("bold", TN, NEGRO);

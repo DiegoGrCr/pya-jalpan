@@ -178,7 +178,7 @@ export default function PuntoDeVenta() {
   useEffect(() => { const t = setTimeout(() => buscar(busqueda), 250); return () => clearTimeout(t); }, [busqueda, buscar]);
 
   const agregar = (p: ProductoVenta, unidadId?: string) => {
-    const u = p.unidades.find((x) => x.id === unidadId) ?? p.unidades.find((x) => !x.es_base) ?? p.unidades[0];
+    const u = p.unidades.find((x) => x.id === unidadId) ?? p.unidades.find((x) => (p.tipo === "servicio" ? x.es_base : !x.es_base)) ?? p.unidades[0];
     setCarrito((c) => ({
       ...c,
       lineas: [...c.lineas, { uid: crypto.randomUUID(), producto: p, unidadId: u.id, cantidad: "1", precio: u.precio ?? "0", descuento: "0", entregarAhora: true }],

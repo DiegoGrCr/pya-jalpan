@@ -34,6 +34,16 @@ describe("conceptos genéricos", () => {
     expect(m.n).toBe(0);
   });
 
+  it("CVG también por M2 y por CAJA, con decimales y sin precio de lista (0093)", async () => {
+    const us = await q(`select id, nombre from unidades_venta where producto_id = $1 order by es_base desc, orden`, [cvg.id]);
+    expect(us.map((x) => x.nombre)).toEqual(["PIEZA", "M2", "CAJA"]);
+    const v = await vender([
+      { producto_id: cvg.id, unidad_venta_id: us[1].id, cantidad: 2.11, precio_unitario: 100, descripcion: "Piso de saldo" },
+      { producto_id: cvg.id, unidad_venta_id: us[2].id, cantidad: 3, precio_unitario: 50, descripcion: "Cenefa" }], 361);
+    const p = await q(`select unidad_nombre u, cantidad::float c, total::float t from venta_partidas where venta_id = $1 order by renglon`, [v.venta_id]);
+    expect(p).toEqual([{ u: "M2", c: 2.11, t: 211 }, { u: "CAJA", c: 3, t: 150 }]);
+  });
+
   it("al editar la venta se puede cambiar el nombre del concepto", async () => {
     const v = await vender([{ producto_id: cvg.id, unidad_venta_id: cvg.u, cantidad: 1, precio_unitario: 100, descripcion: "Pieza suelta" }], 100);
     const [pt] = await q(`select id from venta_partidas where venta_id = $1`, [v.venta_id]);
