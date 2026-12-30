@@ -82,6 +82,9 @@ export function cuadreEfectivo(r: Resumen, contado?: number | null): LineaCuadre
   return l;
 }
 
+/** Importe de un renglón del cuadre: el signo va aparte (columna de signo), salvo en los totales, que pueden ser negativos. */
+export const montoCuadre = (x: LineaCuadre) => (x.signo === "=" && x.importe < 0 ? "−" : "") + $(Math.abs(x.importe));
+
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-MX", { timeZone: "America/Mexico_City", day: "2-digit", month: "short", year: "numeric" });
 
@@ -99,7 +102,7 @@ export function htmlCorte(r: Resumen, d: DatosCorte): string {
       <td class="r">${c ? "$0.00" : v.anterior ? "" : $(v.total)}</td><td>${estatusCorte(v)}${!c && !v.anterior && n(v.saldo) > 0 ? ` ${$(v.saldo)}` : ""}</td></tr>`;
   }).join("");
   const cuadre = cuadreEfectivo(r, d.contado).map((x) => `<tr class="${x.fuerte ? "f" : ""}"><td class="s">${x.signo === "±" ? (x.importe < 0 ? "−" : "+") : x.signo}</td>
-    <td>${esc(x.texto)}${x.detalle ? `<div class="det">${esc(x.detalle)}</div>` : ""}</td><td class="r ${x.signo === "−" || x.importe < 0 ? "neg" : ""}">${$(Math.abs(x.importe))}</td></tr>`).join("");
+    <td>${esc(x.texto)}${x.detalle ? `<div class="det">${esc(x.detalle)}</div>` : ""}</td><td class="r ${x.signo === "−" || x.importe < 0 ? "neg" : ""}">${montoCuadre(x)}</td></tr>`).join("");
   const otrosGastos = (r.gastos ?? []).filter((g) => g.forma !== "efectivo");
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.titulo)}</title><style>
     @page{size:letter;margin:14mm}body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#1d2b2a;margin:0}@media screen{body{margin:24px auto;max-width:960px}}

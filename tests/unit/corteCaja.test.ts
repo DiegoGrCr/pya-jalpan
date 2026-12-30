@@ -1,6 +1,6 @@
 /** Cuadre del corte (datos ficticios). */
 import { describe, it, expect } from "vitest";
-import { cuadreEfectivo, totalesVentas, estatusCorte, htmlCorte, type Resumen, type VentaCorte } from "@/lib/corteCaja";
+import { cuadreEfectivo, montoCuadre, totalesVentas, estatusCorte, htmlCorte, type Resumen, type VentaCorte } from "@/lib/corteCaja";
 
 const v = (x: Partial<VentaCorte>): VentaCorte => ({ id: crypto.randomUUID(), serie: "AR", folio: 1, fecha: "2026-11-10T18:00:00Z", tipo: "contado",
   estado: "confirmada", cliente: "Público en General", total: 100, saldo: 0, anterior: false, pagos: {}, ...x });
@@ -67,5 +67,15 @@ describe("ingreso de efectivo (cambio) en el cuadre", () => {
     const signo = (x: (typeof l)[number]) => (x.signo === "+" ? 1 : x.signo === "−" ? -1 : 0);
     const esperado = l.find((x) => x.texto === "Efectivo esperado en caja")!;
     expect(l.slice(0, l.indexOf(esperado)).reduce((s, x) => s + signo(x) * x.importe, 0)).toBe(esperado.importe);
+  });
+});
+
+describe("efectivo esperado negativo", () => {
+  it("se ve con su signo en pantalla y en la hoja impresa", () => {
+    const rn: Resumen = { ...r, retiros: [{ ...r.retiros[0], importe: 1500 }], retirado: 1500, efectivo_esperado: 1000 - 50 - 1500 - 30 };
+    const l = cuadreEfectivo(rn, 0);
+    expect(montoCuadre(l.find((x) => x.texto === "Efectivo esperado en caja")!)).toBe("−$580.00");
+    expect(montoCuadre(l.find((x) => x.texto === "Depósito")!)).toBe("$1,500.00");   // su signo va en la otra columna
+    expect(htmlCorte(rn, { titulo: "Corte", sucursal: "PV - Ejemplo" })).toContain("−$580.00");
   });
 });

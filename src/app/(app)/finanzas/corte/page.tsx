@@ -10,7 +10,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, mensajeError } from "@/lib/supabase/client";
 import { elegirSucursal, sucursalPredeterminada } from "@/lib/usuarios";
 import { FORMAS_PAGO, cargarEmpresa, fechaMx, nombresUsuarios } from "@/lib/documentoVenta";
-import { $, AVISO_SIN_VENTAS, CONCEPTO_RETIRO, FORMAS, cuadreEfectivo, htmlReciboRetiro, imprimirHtml, estatusCorte, excelCorte, imprimirCorte, pagoDe, totalesVentas,
+import { $, AVISO_SIN_VENTAS, CONCEPTO_RETIRO, FORMAS, cuadreEfectivo, montoCuadre, htmlReciboRetiro, imprimirHtml, estatusCorte, excelCorte, imprimirCorte, pagoDe, totalesVentas,
   type DatosCorte, type Linea, type Resumen, type Retiro, type VentaCorte } from "@/lib/corteCaja";
 import { FORMAS_GASTO } from "@/lib/gastos";
 import { EsqueletoTabla } from "@/components/Esqueleto";
@@ -78,7 +78,7 @@ function Cuadre({ r, contado }: { r: Resumen; contado?: number | null }) {
           style={x.fuerte ? { background: "var(--acento)" } : undefined}>
           <span>{x.signo === "=" ? "" : `(${x.signo === "±" ? (x.importe < 0 ? "−" : "+") : x.signo}) `}{x.texto}
             {x.detalle && <span className="text-xs text-[var(--tenue)]"> · {x.detalle}</span>}</span>
-          <span className={`whitespace-nowrap ${!x.fuerte && (x.signo === "−" || x.importe < 0) ? "text-[var(--peligro)]" : ""}`}>{$(Math.abs(x.importe))}</span>
+          <span className={`whitespace-nowrap ${!x.fuerte && (x.signo === "−" || x.importe < 0) ? "text-[var(--peligro)]" : ""}`}>{montoCuadre(x)}</span>
         </div>
       ))}
     </div>
@@ -450,6 +450,10 @@ export default function CorteCaja() {
             <div className="text-sm">
               <h2 className="font-medium mb-1">Cuadre de efectivo</h2>
               <Cuadre r={r} contado={contado === "" ? null : Number(contado)} />
+              {Number(r.efectivo_esperado) < 0 && (
+                <p role="alert" className="mt-2 rounded px-3 py-2 bg-amber-100 text-amber-900">Salieron {$(Math.abs(Number(r.efectivo_esperado)))} más
+                  de los que entraron en efectivo. Revisa los retiros, los gastos y la forma de pago de las ventas.</p>
+              )}
               <div className="grid grid-cols-2 gap-3 mt-3 items-end">
                 {r.efectivo_inicial !== undefined && (
                   <div className="col-span-2">
